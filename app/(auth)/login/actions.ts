@@ -1,10 +1,12 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { authenticate, LOCKOUT_MINUTES, MAX_FAILED_ATTEMPTS } from "@/src/modules/identity/authenticate";
 import { PASSWORD_MAX_LENGTH } from "@/src/shared/auth/password";
+import { safeNextPath } from "@/src/shared/http/safe-redirect";
+import { getClientInfo } from "@/src/shared/http/client-info";
 import {
   SESSION_COOKIE,
   createSession,
@@ -34,14 +36,6 @@ const LoginSchema = z.object({
 
 const GENERIC_ERROR = `Invalid username or password. After ${MAX_FAILED_ATTEMPTS} failed attempts an account is locked for ${LOCKOUT_MINUTES} minutes.`;
 
-/** Only allow same-site relative paths, to prevent open redirects. */
-function safeNextPath(next: string | undefined): string {
-  if (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")) {
-    return next;
-  }
-  return "/dashboard";
-}
-
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = LoginSchema.safeParse({
     identifier: formData.get("identifier"),
@@ -54,9 +48,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     return { fieldErrors: z.flattenError(parsed.error).fieldErrors, identifier };
   }
 
-  const h = await headers();
-  const ipAddress = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
-  const userAgent = h.get("user-agent");
+  const { ipAddress, userAgent } = await getClientInfo();
 
   const result = await authenticate({
     identifier: parsed.data.identifier,

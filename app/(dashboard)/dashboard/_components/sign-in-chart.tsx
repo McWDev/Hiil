@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { SignInDay } from "@/src/modules/identity/dashboard-stats";
+import { niceTicks } from "./chart-scale";
 
 /**
  * Stacked column chart: successful vs failed sign-ins per day.
@@ -22,17 +23,6 @@ const LEFT = 32;
 const TOP = 8;
 const GAP = 2;
 const RADIUS = 4;
-
-function niceTicks(max: number): number[] {
-  if (max <= 0) return [0, 1];
-  const rough = max / 4;
-  const pow = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? pow * 10;
-  const top = Math.ceil(max / step) * step;
-  const ticks: number[] = [];
-  for (let v = 0; v <= top; v += Math.max(1, step)) ticks.push(v);
-  return ticks;
-}
 
 const fmtDay = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });

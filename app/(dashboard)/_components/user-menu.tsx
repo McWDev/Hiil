@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { logout } from "../actions";
 
 type Props = { fullName: string; username: string; isMainCenter: boolean };
@@ -64,6 +65,17 @@ export function UserMenu({ fullName, username, isMainCenter }: Props) {
             <p className="mt-1 flex items-center gap-1.5 text-xs text-sky-700">
               <ShieldCheck aria-hidden className="h-3.5 w-3.5" /> {role}
             </p>
+          </div>
+          <div className="border-b border-slate-100 p-1.5">
+            <Link
+              href="/account/password"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <KeyRound aria-hidden className="h-4 w-4 text-slate-500" />
+              Change password
+            </Link>
           </div>
           <form action={logout} className="p-1.5">
             <button

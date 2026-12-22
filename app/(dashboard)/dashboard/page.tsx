@@ -219,6 +219,9 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "auth.login.rate_limited": { label: "Sign-in blocked", icon: ShieldAlert, tone: "amber" },
   "auth.logout": { label: "Signed out", icon: LogOut, tone: "slate" },
   "user.created.cli": { label: "Account created", icon: KeyRound, tone: "sky" },
+  "auth.password.changed": { label: "Password changed", icon: KeyRound, tone: "sky" },
+  "auth.password.change_failed": { label: "Wrong current password", icon: ShieldAlert, tone: "amber" },
+  "auth.password.change_blocked": { label: "Password change blocked", icon: ShieldAlert, tone: "amber" },
 };
 
 function timeAgo(ageSeconds: number): string {
