@@ -8,6 +8,11 @@
  * - INSTITUTION: permissions apply to every branch. Only Main Center accounts
  *   may hold these roles (Main Center is an explicit account attribute).
  * - BRANCH: permissions apply only to the branches assigned to the user.
+ *
+ * Delegation (docs/RBAC_SECURITY.md §3, FUNCTIONAL_REQUIREMENTS §9): each role
+ * lists the roles its holders may assign (`delegates`), within the holder's
+ * scope. Nobody can assign a role outside that list, so authority can only
+ * flow downwards: Super Admin → Main Center Admin → Branch Admin → branch staff.
  */
 
 export const PERMISSIONS = {
@@ -72,7 +77,12 @@ export type RoleDefinition = {
   description: string;
   scope: RoleScope;
   permissions: readonly Permission[];
+  /** Role codes that holders of this role may assign (needs `roles.assign` too). */
+  delegates: readonly string[];
 };
+
+/** Branch-level staff roles a Branch Admin may appoint in their own branches. */
+const BRANCH_STAFF = ["ACADEMIC_MANAGER", "TEACHER", "EXAM_OFFICER", "FINANCE_MANAGER", "CASHIER", "HR_MANAGER"];
 
 /** Every read permission ("*.view", including reports.finance.view). */
 const VIEW_ALL: Permission[] = ALL_PERMISSIONS.filter((p) => p.endsWith(".view"));
@@ -84,6 +94,7 @@ export const ROLES: readonly RoleDefinition[] = [
     description: "Platform configuration and emergency administration. Keep this role to very few people.",
     scope: "INSTITUTION",
     permissions: ALL_PERMISSIONS,
+    delegates: ["SUPER_ADMIN", "MAIN_CENTER_ADMIN", "AUDITOR", "BRANCH_ADMIN", ...BRANCH_STAFF],
   },
   {
     code: "MAIN_CENTER_ADMIN",
@@ -103,6 +114,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "roles.assign",
       "reports.export",
     ],
+    delegates: ["AUDITOR", "BRANCH_ADMIN", ...BRANCH_STAFF],
   },
   {
     code: "AUDITOR",
@@ -110,6 +122,7 @@ export const ROLES: readonly RoleDefinition[] = [
     description: "Read-only access to records, reports and the audit log.",
     scope: "INSTITUTION",
     permissions: [...VIEW_ALL, "attendance.report", "reports.export"], // VIEW_ALL includes reports.finance.view
+    delegates: [],
   },
   {
     code: "BRANCH_ADMIN",
@@ -136,6 +149,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "reports.finance.view",
       "reports.export",
     ],
+    delegates: BRANCH_STAFF,
   },
   {
     code: "ACADEMIC_MANAGER",
@@ -155,6 +169,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "exams.view",
       "reports.view",
     ],
+    delegates: [],
   },
   {
     code: "TEACHER",
@@ -162,6 +177,7 @@ export const ROLES: readonly RoleDefinition[] = [
     description: "Attendance and mark entry for assigned classes.",
     scope: "BRANCH",
     permissions: ["students.view", "academics.view", "attendance.record", "exams.view", "exams.marks.enter"],
+    delegates: [],
   },
   {
     code: "EXAM_OFFICER",
@@ -177,6 +193,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "exams.results.publish",
       "reports.view",
     ],
+    delegates: [],
   },
   {
     code: "FINANCE_MANAGER",
@@ -194,6 +211,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "reports.finance.view",
       "reports.export",
     ],
+    delegates: [],
   },
   {
     code: "CASHIER",
@@ -201,6 +219,7 @@ export const ROLES: readonly RoleDefinition[] = [
     description: "Records payments and issues receipts. Cannot reverse payments.",
     scope: "BRANCH",
     permissions: ["students.view", "finance.view", "finance.payments.record"],
+    delegates: [],
   },
   {
     code: "HR_MANAGER",
@@ -208,6 +227,7 @@ export const ROLES: readonly RoleDefinition[] = [
     description: "Staff records, leave and payroll preparation.",
     scope: "BRANCH",
     permissions: ["branches.view", "hrm.staff.view", "hrm.staff.manage", "hrm.payroll.prepare", "reports.view"],
+    delegates: [],
   },
 ];
 

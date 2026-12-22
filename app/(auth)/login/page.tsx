@@ -87,8 +87,13 @@ async function LoginGate({ searchParams }: { searchParams: PageProps<"/login">["
   // Already signed in: skip the form.
   if (await getCurrentSession()) redirect("/dashboard");
 
-  const { next } = await searchParams;
-  return <LoginForm next={typeof next === "string" ? next : undefined} />;
+  const { next, activated } = await searchParams;
+  return (
+    <LoginForm
+      next={typeof next === "string" ? next : undefined}
+      notice={activated === "1" ? "Your password is set. Sign in with your username and new password." : undefined}
+    />
+  );
 }
 
 function FormSkeleton() {

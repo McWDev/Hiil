@@ -27,6 +27,20 @@ branch and only work on Main Center accounts. Branch roles apply only to the
 branches assigned to the user. An account with no role can sign in and change
 its password, nothing else.
 
+## Users
+
+Administrators manage accounts under **Settings → Users** (`/settings/users`):
+
+- **Invite**: creates the account as *Invited* and shows a one-time link
+  (valid 72 hours) to send to the person, who opens it and sets a password.
+  Set `APP_URL` so links point at the right address.
+- **Roles and branches**: each role lists which roles its holders may assign
+  (`delegates` in the catalogue): Super Admin → Main Center Admin → Branch
+  Admin → branch staff. Branch Admins work only inside their own branches.
+- **Suspend / deactivate / reactivate**: suspending signs the person out
+  everywhere immediately. Every change is audited with before/after values.
+- **Password reset link**: a 24-hour one-time link for people who forgot their password.
+
 ## Checks and tests
 
 ```bash

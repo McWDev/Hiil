@@ -7,7 +7,7 @@ import { SESSION_COOKIE } from "@/src/shared/auth/cookie";
  * (valid, unexpired, unrevoked, user ACTIVE) happens in the Data Access Layer
  * (requireSession) in every protected page and Server Action.
  */
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/invite"];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

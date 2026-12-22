@@ -204,6 +204,34 @@ export const userRoles = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.roleId] }), index("idx_user_roles_role").on(t.roleId)],
 );
 
+/**
+ * One-time links that let a person set their password: INVITE for new accounts,
+ * RESET when an administrator issues a new sign-in link. Only a SHA-256 hash of
+ * the token is stored; issuing a new link revokes the user's older ones.
+ */
+export const invitationPurposes = ["INVITE", "RESET"] as const;
+
+export const userInvitations = pgTable(
+  "user_invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => appUsers.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    purpose: varchar("purpose", { length: 10, enum: invitationPurposes }).notNull(),
+    createdBy: uuid("created_by").references(() => appUsers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("idx_user_invitations_user").on(t.userId),
+    check("user_invitations_purpose_check", sql`${t.purpose} IN ('INVITE','RESET')`),
+  ],
+);
+
 export const studentStatuses = ["ACTIVE", "INACTIVE", "GRADUATED", "WITHDRAWN", "TRANSFERRED"] as const;
 
 /** Institution-wide student identity; branch membership comes from enrollments. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { CircleAlert, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { CircleAlert, CircleCheck, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { login, type LoginState } from "./actions";
 
 const initialState: LoginState = {};
@@ -9,7 +9,7 @@ const initialState: LoginState = {};
 const inputClass =
   "block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:ring-4 focus:ring-sky-100 aria-invalid:border-amber-500 aria-invalid:ring-amber-100";
 
-export function LoginForm({ next }: { next?: string }) {
+export function LoginForm({ next, notice }: { next?: string; notice?: string }) {
   const [state, formAction, pending] = useActionState(login, initialState);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -19,6 +19,13 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <form action={formAction} noValidate className="space-y-5">
       {next && <input type="hidden" name="next" value={next} />}
+
+      {notice && !state.error && (
+        <div role="status" className="flex gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900">
+          <CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       {state.error && (
         <div

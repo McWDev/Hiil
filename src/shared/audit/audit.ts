@@ -13,8 +13,11 @@ export type AuditEvent = {
   metadata?: Record<string, unknown>;
 };
 
-export async function recordAudit(event: AuditEvent): Promise<void> {
-  await db.insert(auditLogs).values({
+/** The database, or an open transaction (so the audit row commits or rolls back with the change). */
+export type AuditExecutor = Pick<typeof db, "insert">;
+
+export async function recordAudit(event: AuditEvent, executor: AuditExecutor = db): Promise<void> {
+  await executor.insert(auditLogs).values({
     action: event.action,
     entityType: event.entityType,
     entityId: event.entityId ?? null,

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { getAccess } from "@/src/modules/identity/rbac/access";
 import { canAny, primaryRoleLabel } from "@/src/modules/identity/rbac/policy";
 import { MODULES, SETTINGS } from "@/src/shared/ui/modules";
-import { SidebarNav } from "./_components/sidebar-nav";
+import { SidebarNav, SidebarSkeleton } from "./_components/sidebar-nav";
 import { UserMenu } from "./_components/user-menu";
 
 /**
@@ -15,7 +15,7 @@ import { UserMenu } from "./_components/user-menu";
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen bg-slate-50">
-      <Suspense fallback={<SidebarNav visible={null} />}>
+      <Suspense fallback={<SidebarSkeleton />}>
         <Sidebar />
       </Suspense>
 

@@ -142,3 +142,20 @@ export function SidebarNav({ visible }: { visible: Visible }) {
     </>
   );
 }
+
+/**
+ * Static placeholder while the user's permissions load. It must not read the
+ * URL (usePathname), so it can be part of every page's prerendered shell.
+ */
+export function SidebarSkeleton() {
+  return (
+    <aside aria-hidden className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+      <Brand />
+      <div className="space-y-2 px-6 py-4">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-7 animate-pulse rounded-lg bg-slate-100" />
+        ))}
+      </div>
+    </aside>
+  );
+}

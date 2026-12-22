@@ -74,11 +74,11 @@ export const SETTINGS: AppModule = {
   key: "settings",
   label: "Settings",
   description: "Users, roles and configuration",
-  href: "/settings",
+  href: "/settings/users",
   icon: Settings,
   tone: "slate",
   phase: 2,
-  available: false,
+  available: true,
   permissions: ["users.view", "roles.assign", "settings.manage"],
 };
 
@@ -88,5 +88,5 @@ export const ROADMAP = {
   totalPhases: 11,
   currentPhase: 2,
   currentLabel: "Identity & governance",
-  currentDetail: "Sign-in, roles and permissions are live. User management screens come next.",
+  currentDetail: "Sign-in, roles, permissions and user management are live. A roles overview comes next.",
 };

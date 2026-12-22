@@ -1,10 +1,10 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db } from "@/src/shared/db/client";
 import { appUsers, sessions } from "@/src/shared/db/schema";
 import { SESSION_COOKIE } from "./cookie";
+import { generateToken, hashToken } from "./tokens";
 
 /**
  * Database-backed sessions (docs/RBAC_SECURITY.md §5).
@@ -34,14 +34,6 @@ export type ValidatedSession = {
   expiresAt: Date;
   user: SessionUser;
 };
-
-function generateToken(): string {
-  return randomBytes(32).toString("base64url");
-}
-
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
 
 /** Creates a session row and returns the raw token (to be put in the cookie only). */
 export async function createSession(
