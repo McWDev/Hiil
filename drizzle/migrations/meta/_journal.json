@@ -15,6 +15,13 @@
       "when": 1797927601010,
       "tag": "0001_audit_action_index",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797930004227,
+      "tag": "0002_org_students_finance_staff",
+      "breakpoints": true
     }
   ]
 }

@@ -2,21 +2,24 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import {
   Activity,
+  Building2,
+  GraduationCap,
   KeyRound,
   LogIn,
   LogOut,
   ShieldAlert,
   ShieldCheck,
-  Users,
+  UsersRound,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { requireSession } from "@/src/shared/auth/dal";
 import {
   getAccountStatusCounts,
-  getInstitutionStats,
   getMyRecentActivity,
   getSignInSeries,
 } from "@/src/modules/identity/dashboard-stats";
+import { getOverviewKpis } from "@/src/modules/reporting/overview";
 import { MODULES, ROADMAP, TONES } from "@/src/shared/ui/modules";
 import { SignInChart } from "./_components/sign-in-chart";
 
@@ -107,26 +110,48 @@ async function Welcome() {
 /** One strip, four figures, hairline dividers (stat-tile contract: label · value · hint). */
 async function KpiStrip() {
   const { user } = await requireSession();
-  const stats = await getInstitutionStats(user);
+  const k = await getOverviewKpis(user);
+  const n = (v: number) => v.toLocaleString("en-US");
+  const money = (v: number) =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: k.finance.currency,
+      notation: v >= 100_000 ? "compact" : "standard",
+      maximumFractionDigits: v >= 100_000 ? 1 : 0,
+    }).format(v);
+  const where = k.scope === "institution" ? "Across all branches" : "In your branches";
+  const noScope = k.scope === "branches" && k.branchCount === 0;
 
-  const items: { icon: LucideIcon; tone: keyof typeof TONES; label: string; value: string | number; hint: string }[] =
-    stats
-      ? [
-          { icon: Users, tone: "sky", label: "Active users", value: stats.activeUsers, hint: "Accounts that can sign in" },
-          { icon: Activity, tone: "indigo", label: "Active sessions", value: stats.activeSessions, hint: "Signed in right now" },
-          { icon: LogIn, tone: "emerald", label: "Sign-ins", value: stats.signIns24h, hint: "Last 24 hours" },
-          {
-            icon: ShieldAlert,
-            tone: "amber",
-            label: "Failed sign-ins",
-            value: stats.failedSignIns24h,
-            hint: stats.failedSignIns24h > 0 ? "Last 24 hours · review if unexpected" : "Last 24 hours · all clear",
-          },
-        ]
-      : [
-          { icon: Users, tone: "sky", label: "Signed in as", value: user.username, hint: user.fullName },
-          { icon: ShieldCheck, tone: "teal", label: "Account type", value: "Branch", hint: "Access to your branch" },
-        ];
+  const items: { icon: LucideIcon; tone: keyof typeof TONES; label: string; value: string; hint: string }[] = [
+    {
+      icon: GraduationCap,
+      tone: "indigo",
+      label: "Active students",
+      value: n(k.activeStudents),
+      hint: noScope ? "No branch assigned to you yet" : where,
+    },
+    {
+      icon: Wallet,
+      tone: "emerald",
+      label: "Fees collected this month",
+      value: money(k.finance.collectedThisMonth),
+      hint: `${money(k.finance.outstanding)} outstanding · ${n(k.finance.paymentsThisMonth)} payments`,
+    },
+    {
+      icon: Building2,
+      tone: "sky",
+      label: k.scope === "institution" ? "Total branches" : "Your branches",
+      value: n(k.activeBranches),
+      hint: k.pendingBranches > 0 ? `${n(k.pendingBranches)} awaiting approval` : "Active",
+    },
+    {
+      icon: UsersRound,
+      tone: "amber",
+      label: "Active staff",
+      value: n(k.activeStaff),
+      hint: k.staffOnLeave > 0 ? `${n(k.staffOnLeave)} on leave` : where,
+    },
+  ];
 
   return (
     <section

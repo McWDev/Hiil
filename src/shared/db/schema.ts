@@ -2,6 +2,11 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  char,
+  date,
+  numeric,
+  primaryKey,
+  uniqueIndex,
   index,
   integer,
   jsonb,
@@ -10,6 +15,7 @@ import {
   timestamp,
   uuid,
   varchar,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -77,7 +83,7 @@ export const auditLogs = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     actorUserId: uuid("actor_user_id").references(() => appUsers.id),
-    branchId: uuid("branch_id"), // FK to branches added when the branches module lands
+    branchId: uuid("branch_id").references((): AnyPgColumn => branches.id),
     action: varchar("action", { length: 120 }).notNull(),
     entityType: varchar("entity_type", { length: 100 }).notNull(),
     entityId: uuid("entity_id"),
@@ -94,3 +100,292 @@ export const auditLogs = pgTable(
 
 export type AppUser = typeof appUsers.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
+
+/* ======================================================================
+ * Organization, students, finance and staff — baseline tables from
+ * docs/DATABASE_SCHEMA.md §3 (modules arrive in phases 3–7; the dashboard
+ * reads these now so its figures are real from day one).
+ * ==================================================================== */
+
+export const branchStatuses = ["PENDING_APPROVAL", "ACTIVE", "REJECTED", "SUSPENDED", "ARCHIVED"] as const;
+
+export const branches = pgTable(
+  "branches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: varchar("code", { length: 30 }).notNull().unique(),
+    name: varchar("name", { length: 160 }).notNull(),
+    address: text("address"),
+    phone: varchar("phone", { length: 40 }),
+    email: varchar("email", { length: 255 }),
+    status: varchar("status", { length: 30, enum: branchStatuses }).notNull().default("PENDING_APPROVAL"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    // Docs gap fixed: decided_by now references app_users.
+    decidedBy: uuid("decided_by").references(() => appUsers.id),
+    decisionReason: text("decision_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "branches_status_check",
+      sql`${t.status} IN ('PENDING_APPROVAL','ACTIVE','REJECTED','SUSPENDED','ARCHIVED')`,
+    ),
+  ],
+);
+
+/** Which branches a (non–Main Center) user may access. */
+export const userBranchScopes = pgTable(
+  "user_branch_scopes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => appUsers.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "restrict" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
+);
+
+export const studentStatuses = ["ACTIVE", "INACTIVE", "GRADUATED", "WITHDRAWN", "TRANSFERRED"] as const;
+
+/** Institution-wide student identity; branch membership comes from enrollments. */
+export const students = pgTable(
+  "students",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studentNumber: varchar("student_number", { length: 40 }).notNull().unique(),
+    firstName: varchar("first_name", { length: 100 }).notNull(),
+    middleName: varchar("middle_name", { length: 100 }),
+    lastName: varchar("last_name", { length: 100 }).notNull(),
+    dateOfBirth: date("date_of_birth"),
+    gender: varchar("gender", { length: 30 }),
+    phone: varchar("phone", { length: 40 }),
+    email: varchar("email", { length: 255 }),
+    guardianName: varchar("guardian_name", { length: 180 }),
+    guardianPhone: varchar("guardian_phone", { length: 40 }),
+    status: varchar("status", { length: 30, enum: studentStatuses }).notNull().default("ACTIVE"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "students_status_check",
+      sql`${t.status} IN ('ACTIVE','INACTIVE','GRADUATED','WITHDRAWN','TRANSFERRED')`,
+    ),
+  ],
+);
+
+export const academicYears = pgTable(
+  "academic_years",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 80 }).notNull().unique(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    status: varchar("status", { length: 20 }).notNull().default("PLANNED"),
+  },
+  (t) => [check("academic_years_dates_check", sql`${t.endsOn} > ${t.startsOn}`)],
+);
+
+export const terms = pgTable(
+  "terms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    academicYearId: uuid("academic_year_id")
+      .notNull()
+      .references(() => academicYears.id),
+    name: varchar("name", { length: 80 }).notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+  },
+  (t) => [
+    uniqueIndex("terms_year_name_unique").on(t.academicYearId, t.name),
+    check("terms_dates_check", sql`${t.endsOn} > ${t.startsOn}`),
+  ],
+);
+
+export const programs = pgTable("programs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: varchar("code", { length: 40 }).notNull().unique(),
+  name: varchar("name", { length: 160 }).notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+});
+
+export const classSections = pgTable(
+  "class_sections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    programId: uuid("program_id").references(() => programs.id),
+    academicYearId: uuid("academic_year_id")
+      .notNull()
+      .references(() => academicYears.id),
+    name: varchar("name", { length: 120 }).notNull(),
+    capacity: integer("capacity"),
+  },
+  (t) => [
+    uniqueIndex("class_sections_branch_year_name_unique").on(t.branchId, t.academicYearId, t.name),
+    check("class_sections_capacity_check", sql`${t.capacity} IS NULL OR ${t.capacity} > 0`),
+  ],
+);
+
+export const enrollmentStatuses = ["ACTIVE", "COMPLETED", "CANCELLED", "TRANSFERRED"] as const;
+
+export const studentEnrollments = pgTable(
+  "student_enrollments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => students.id),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    classSectionId: uuid("class_section_id")
+      .notNull()
+      .references(() => classSections.id),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    status: varchar("status", { length: 20, enum: enrollmentStatuses }).notNull().default("ACTIVE"),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_enrollments_branch_term").on(t.branchId, t.termId, t.status),
+    // Docs gap fixed: at most one ACTIVE enrollment per student (no concurrent enrollment policy yet).
+    uniqueIndex("uq_one_active_enrollment_per_student").on(t.studentId).where(sql`${t.status} = 'ACTIVE'`),
+    check(
+      "student_enrollments_status_check",
+      sql`${t.status} IN ('ACTIVE','COMPLETED','CANCELLED','TRANSFERRED')`,
+    ),
+    check("student_enrollments_dates_check", sql`${t.endsOn} IS NULL OR ${t.endsOn} >= ${t.startsOn}`),
+  ],
+);
+
+export const feeCategories = pgTable("fee_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: varchar("code", { length: 40 }).notNull().unique(),
+  name: varchar("name", { length: 120 }).notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+});
+
+export const chargeStatuses = ["OPEN", "PARTIAL", "PAID", "WAIVED", "CANCELLED"] as const;
+
+export const studentCharges = pgTable(
+  "student_charges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => students.id),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    feeCategoryId: uuid("fee_category_id")
+      .notNull()
+      .references(() => feeCategories.id),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    dueDate: date("due_date"),
+    status: varchar("status", { length: 20, enum: chargeStatuses }).notNull().default("OPEN"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_charges_branch_status").on(t.branchId, t.status),
+    check("student_charges_amount_check", sql`${t.amount} >= 0`),
+    check(
+      "student_charges_status_check",
+      sql`${t.status} IN ('OPEN','PARTIAL','PAID','WAIVED','CANCELLED')`,
+    ),
+  ],
+);
+
+export const paymentStatuses = ["PENDING", "POSTED", "REVERSED", "REFUNDED"] as const;
+
+export const payments = pgTable(
+  "payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    receiptNumber: varchar("receipt_number", { length: 50 }).notNull().unique(),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => students.id),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    method: varchar("method", { length: 30 }).notNull(),
+    reference: varchar("reference", { length: 120 }),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    receivedBy: uuid("received_by")
+      .notNull()
+      .references(() => appUsers.id),
+    status: varchar("status", { length: 20, enum: paymentStatuses }).notNull().default("POSTED"),
+  },
+  (t) => [
+    index("idx_payments_branch_date").on(t.branchId, t.receivedAt),
+    check("payments_amount_check", sql`${t.amount} > 0`),
+    check("payments_status_check", sql`${t.status} IN ('PENDING','POSTED','REVERSED','REFUNDED')`),
+  ],
+);
+
+export const paymentAllocations = pgTable(
+  "payment_allocations",
+  {
+    paymentId: uuid("payment_id")
+      .notNull()
+      .references(() => payments.id, { onDelete: "restrict" }),
+    chargeId: uuid("charge_id")
+      .notNull()
+      .references(() => studentCharges.id, { onDelete: "restrict" }),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.paymentId, t.chargeId] }),
+    check("payment_allocations_amount_check", sql`${t.amount} > 0`),
+  ],
+);
+
+export const employmentStatuses = ["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"] as const;
+
+/**
+ * Staff (HRM). Not specified column-by-column in the docs (§4 lists it as required);
+ * minimal baseline: identity, branch assignment, job and employment status.
+ * Salary data will live in separate, more restricted payroll tables.
+ */
+export const staff = pgTable(
+  "staff",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    staffNumber: varchar("staff_number", { length: 40 }).notNull().unique(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    userId: uuid("user_id").references(() => appUsers.id), // optional login account
+    fullName: varchar("full_name", { length: 180 }).notNull(),
+    jobTitle: varchar("job_title", { length: 120 }),
+    phone: varchar("phone", { length: 40 }),
+    email: varchar("email", { length: 255 }),
+    employmentStatus: varchar("employment_status", { length: 20, enum: employmentStatuses })
+      .notNull()
+      .default("ACTIVE"),
+    hiredOn: date("hired_on"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("idx_staff_branch_status").on(t.branchId, t.employmentStatus),
+    check(
+      "staff_employment_status_check",
+      sql`${t.employmentStatus} IN ('ACTIVE','ON_LEAVE','SUSPENDED','TERMINATED')`,
+    ),
+  ],
+);
