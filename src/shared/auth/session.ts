@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db } from "@/src/shared/db/client";
 import { appUsers, sessions } from "@/src/shared/db/schema";
@@ -63,12 +63,14 @@ export async function createSession(
 /** Looks up a token; returns null if unknown, expired, revoked or the user is not ACTIVE. */
 export async function validateSessionToken(token: string): Promise<ValidatedSession | null> {
   if (!token || token.length > 100) return null;
-  const now = new Date();
 
+  // All time comparisons use the database clock (now()), never the JS clock:
+  // one authoritative time source, and safe during Next.js prerendering.
   const [row] = await db
     .select({
       sessionId: sessions.id,
       expiresAt: sessions.expiresAt,
+      renewDue: sql<boolean>`${sessions.expiresAt} - now() < ${sql.raw(`interval '${SESSION_RENEW_THRESHOLD_MS} milliseconds'`)}`,
       userId: appUsers.id,
       username: appUsers.username,
       fullName: appUsers.fullName,
@@ -81,7 +83,7 @@ export async function validateSessionToken(token: string): Promise<ValidatedSess
       and(
         eq(sessions.tokenHash, hashToken(token)),
         isNull(sessions.revokedAt),
-        gt(sessions.expiresAt, now),
+        gt(sessions.expiresAt, sql`now()`),
       ),
     )
     .limit(1);
@@ -94,12 +96,16 @@ export async function validateSessionToken(token: string): Promise<ValidatedSess
   }
 
   let expiresAt = row.expiresAt;
-  if (expiresAt.getTime() - now.getTime() < SESSION_RENEW_THRESHOLD_MS) {
-    expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-    await db
+  if (row.renewDue) {
+    const [renewed] = await db
       .update(sessions)
-      .set({ expiresAt, lastSeenAt: now })
-      .where(eq(sessions.id, row.sessionId));
+      .set({
+        expiresAt: sql`now() + ${sql.raw(`interval '${SESSION_TTL_MS} milliseconds'`)}`,
+        lastSeenAt: sql`now()`,
+      })
+      .where(eq(sessions.id, row.sessionId))
+      .returning({ expiresAt: sessions.expiresAt });
+    if (renewed) expiresAt = renewed.expiresAt;
   }
 
   return {
@@ -117,7 +123,7 @@ export async function validateSessionToken(token: string): Promise<ValidatedSess
 export async function revokeSession(sessionId: string): Promise<void> {
   await db
     .update(sessions)
-    .set({ revokedAt: new Date() })
+    .set({ revokedAt: sql`now()` })
     .where(and(eq(sessions.id, sessionId), isNull(sessions.revokedAt)));
 }
 
@@ -125,7 +131,7 @@ export async function revokeSession(sessionId: string): Promise<void> {
 export async function revokeAllUserSessions(userId: string): Promise<void> {
   await db
     .update(sessions)
-    .set({ revokedAt: new Date() })
+    .set({ revokedAt: sql`now()` })
     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
 }
 
