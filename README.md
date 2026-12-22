@@ -45,6 +45,26 @@ Administrators manage accounts under **Settings → Users** (`/settings/users`):
 appoint and how many people hold it, plus a permission comparison table. It
 warns Super Admins if the database no longer matches the catalogue.
 
+## Branches
+
+**Branches** (`/branches`) holds the branch lifecycle:
+
+```
+Pending approval ─approve→ Approved ─activate→ Active ⇄ Suspended
+        └─reject→ Rejected          (any but pending) ─archive→ Archived
+```
+
+- Anyone with *Submit branch applications* (Main Center staff, Branch Admins)
+  can apply. The applicant sees their application and may edit it while it is pending.
+- Only Main Center approves, rejects, activates, suspends and archives. A reason
+  is required to reject, suspend or archive, and every step is kept in the
+  branch's history.
+- Assign staff to an *Approved* branch in Settings → Users, then activate it.
+  Branch roles only work in **Active** (full) and **Suspended** (view-only) branches;
+  pending, approved, rejected and archived branches grant nothing.
+- Codes are never reused, and a branch can only be archived once its users,
+  active enrollments and staff have been moved out.
+
 ## Checks and tests
 
 ```bash

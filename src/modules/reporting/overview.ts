@@ -74,7 +74,7 @@ async function countBranches(scope: KpiScope) {
   const [row] = await db
     .select({
       active: sql<number>`count(*) filter (where ${branches.status} = 'ACTIVE')::int`,
-      pending: sql<number>`count(*) filter (where ${branches.status} = 'PENDING_APPROVAL')::int`,
+      pending: sql<number>`count(*) filter (where ${branches.status} in ('PENDING_APPROVAL', 'APPROVED'))::int`,
     })
     .from(branches)
     .where(inScope(scope, branches.id));

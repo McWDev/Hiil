@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { UserStatus } from "@/src/shared/db/schema";
 import { changeStatusAction, type FormState } from "../actions";
-import { ErrorAlert, SuccessAlert, inputClass, secondaryButton } from "./form-bits";
+import { ErrorAlert, SuccessAlert, inputClass, secondaryButton } from "@/src/shared/ui/form";
 
 type Op = "suspend" | "deactivate" | "reactivate";
 

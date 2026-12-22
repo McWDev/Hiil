@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { LoaderCircle, Save } from "lucide-react";
 import { updateAccessAction, type FormState } from "../actions";
 import { AccessFields, type BranchOption, type RoleOption } from "./access-fields";
-import { ErrorAlert, SuccessAlert, primaryButton } from "./form-bits";
+import { ErrorAlert, SuccessAlert, primaryButton } from "@/src/shared/ui/form";
 
 export function AccessForm({
   userId,

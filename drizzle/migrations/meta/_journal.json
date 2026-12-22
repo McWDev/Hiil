@@ -36,6 +36,13 @@
       "when": 1797936468430,
       "tag": "0004_user_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797938981389,
+      "tag": "0005_branch_lifecycle",
+      "breakpoints": true
     }
   ]
 }

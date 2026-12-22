@@ -7,7 +7,7 @@ import { can } from "@/src/modules/identity/rbac/policy";
 import { listUsers, USER_LIST_LIMIT, type UserStatus } from "@/src/modules/identity/users/queries";
 import { userStatuses } from "@/src/shared/db/schema";
 import { StatusBadge, STATUS_LABEL } from "./_components/status-badge";
-import { inputClass, primaryButton } from "./_components/form-bits";
+import { inputClass, primaryButton } from "@/src/shared/ui/form";
 
 export const metadata: Metadata = { title: "Users · HAMS" };
 

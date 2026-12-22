@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { Link2, LoaderCircle } from "lucide-react";
 import { issueLinkAction, type FormState } from "../actions";
 import { CopyLink } from "./copy-link";
-import { ErrorAlert, secondaryButton } from "./form-bits";
+import { ErrorAlert, secondaryButton } from "@/src/shared/ui/form";
 
 export function LinkPanel({ userId, isInvite }: { userId: string; isInvite: boolean }) {
   const [state, formAction, pending] = useActionState(issueLinkAction.bind(null, userId), {} as FormState);

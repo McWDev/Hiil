@@ -16,7 +16,11 @@ export type Access = {
   institution: ReadonlySet<Permission>;
   /** Permissions that apply only to `branchIds` (BRANCH roles). */
   branch: ReadonlySet<Permission>;
-  /** Branches assigned to the user (user_branch_scopes). */
+  /**
+   * Branches assigned to the user that grant access: ACTIVE or SUSPENDED
+   * (suspended branches are read-only; see canOperate). Pending, approved,
+   * rejected and archived branches grant nothing.
+   */
   branchIds: readonly string[];
 };
 
@@ -30,7 +34,11 @@ export type GrantRow = { roleCode: string; roleName: string; roleScope: RoleScop
  * INSTITUTION roles only count for Main Center accounts (defence in depth:
  * Main Center is an explicit account attribute, never implied by a role).
  */
-export function buildAccess(user: AccessUser, grants: readonly GrantRow[], branchIds: readonly string[]): Access {
+export function buildAccess(
+  user: AccessUser,
+  grants: readonly GrantRow[],
+  branchIds: readonly string[],
+): Access {
   const institution = new Set<Permission>();
   const branch = new Set<Permission>();
   const roles = new Map<string, AccessRole>();
@@ -65,6 +73,21 @@ export function can(access: Access, permission: Permission, branchId?: string): 
   const scope = scopeFor(access, permission);
   if (scope === "all") return true;
   return branchId ? scope.includes(branchId) : scope.length > 0;
+}
+
+/**
+ * For operations that create or change records in a branch: the permission must
+ * apply there AND the branch must be ACTIVE (docs/TESTING_QA.md: "Suspended branch
+ * users cannot create new operational records"). Pass the branch's status as
+ * stored in the database; this applies to institution-wide holders too.
+ */
+export function canOperate(
+  access: Access,
+  permission: Permission,
+  branchId: string,
+  branchStatus: string,
+): boolean {
+  return branchStatus === "ACTIVE" && can(access, permission, branchId);
 }
 
 export function canAny(access: Access, permissions: readonly Permission[]): boolean {

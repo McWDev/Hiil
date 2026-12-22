@@ -6,7 +6,7 @@ import { LoaderCircle, UserPlus } from "lucide-react";
 import { createUserAction, type FormState } from "../actions";
 import { AccessFields, type BranchOption, type RoleOption } from "./access-fields";
 import { CopyLink } from "./copy-link";
-import { ErrorAlert, FieldError, SuccessAlert, inputClass, primaryButton, secondaryButton } from "./form-bits";
+import { ErrorAlert, FieldError, SuccessAlert, inputClass, primaryButton, secondaryButton } from "@/src/shared/ui/form";
 
 type Props = { roles: RoleOption[]; branches: BranchOption[]; canCreateMainCenter: boolean };
 

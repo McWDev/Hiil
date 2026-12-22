@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, ilike, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/src/shared/db/client";
 import {
   appUsers,
@@ -133,12 +133,18 @@ export async function listUsers(
 
 export type BranchOption = { id: string; code: string; name: string; status: string };
 
-/** Branches the actor may assign people to (not rejected or archived). */
+/**
+ * Branch statuses people can be assigned to: approved (staff are provisioned
+ * before activation, docs/WORKFLOWS.md §1), active and suspended.
+ */
+export const ASSIGNABLE_BRANCH_STATUSES = ["APPROVED", "ACTIVE", "SUSPENDED"] as const;
+
+/** Branches the actor may assign people to. */
 export async function listAssignableBranches(access: Access): Promise<BranchOption[]> {
   const rows = await db
     .select({ id: branches.id, code: branches.code, name: branches.name, status: branches.status })
     .from(branches)
-    .where(notInArray(branches.status, ["REJECTED", "ARCHIVED"]))
+    .where(inArray(branches.status, [...ASSIGNABLE_BRANCH_STATUSES]))
     .orderBy(branches.name);
   return rows.filter((b) => canAssignBranch(access, b.id));
 }

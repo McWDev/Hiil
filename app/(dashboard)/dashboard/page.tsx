@@ -178,7 +178,7 @@ async function KpiStrip() {
         b.scope !== "all" && b.scope.length === 0
           ? scopeHint(b.scope)
           : b.pending > 0
-            ? `${n(b.pending)} awaiting approval`
+            ? `${n(b.pending)} awaiting approval or activation`
             : "Active",
     });
   }
@@ -279,6 +279,13 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "auth.password.change_blocked": { label: "Password change blocked", icon: ShieldAlert, tone: "amber" },
   "auth.access.denied": { label: "Access denied", icon: ShieldAlert, tone: "amber" },
   "role.granted.cli": { label: "Role granted", icon: ShieldCheck, tone: "sky" },
+  "branch.submitted": { label: "Branch application submitted", icon: Building2, tone: "sky" },
+  "branch.approved": { label: "Branch approved", icon: Building2, tone: "emerald" },
+  "branch.rejected": { label: "Branch application rejected", icon: Building2, tone: "slate" },
+  "branch.activated": { label: "Branch activated", icon: Building2, tone: "emerald" },
+  "branch.suspended": { label: "Branch suspended", icon: Building2, tone: "amber" },
+  "branch.reactivated": { label: "Branch reactivated", icon: Building2, tone: "emerald" },
+  "branch.archived": { label: "Branch archived", icon: Building2, tone: "slate" },
 };
 
 function timeAgo(ageSeconds: number): string {

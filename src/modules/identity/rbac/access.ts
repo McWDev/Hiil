@@ -3,7 +3,7 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import { db } from "@/src/shared/db/client";
-import { permissions, rolePermissions, roles, userBranchScopes, userRoles } from "@/src/shared/db/schema";
+import { branches, permissions, rolePermissions, roles, userBranchScopes, userRoles } from "@/src/shared/db/schema";
 import { getCurrentSession, requireSession } from "@/src/shared/auth/dal";
 import { recordAudit } from "@/src/shared/audit/audit";
 import type { Permission } from "./catalog";
@@ -24,9 +24,15 @@ export async function loadAccess(user: AccessUser): Promise<Access> {
       .leftJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
       .leftJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
       .where(eq(userRoles.userId, user.id)),
-    db.select({ branchId: userBranchScopes.branchId }).from(userBranchScopes).where(eq(userBranchScopes.userId, user.id)),
+    db
+      .select({ branchId: userBranchScopes.branchId, status: branches.status })
+      .from(userBranchScopes)
+      .innerJoin(branches, eq(branches.id, userBranchScopes.branchId))
+      .where(eq(userBranchScopes.userId, user.id)),
   ]);
-  return buildAccess(user, grants, scopes.map((s) => s.branchId));
+  // Pending, approved-but-not-active, rejected and archived branches grant nothing.
+  const usable = scopes.filter((s) => s.status === "ACTIVE" || s.status === "SUSPENDED");
+  return buildAccess(user, grants, usable.map((s) => s.branchId));
 }
 
 /** Access of the signed-in user, or null. Loaded once per request. */

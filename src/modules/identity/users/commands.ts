@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/src/shared/db/client";
 import { appUsers, branches, roles, sessions, userBranchScopes, userRoles } from "@/src/shared/db/schema";
@@ -14,7 +14,7 @@ import {
   canManageUser,
 } from "@/src/modules/identity/rbac/delegation";
 import { createInvitation, revokeOpenInvitations, type InvitationPurpose } from "./invitations";
-import { canViewUser, loadUserRecord, type UserRecord, type UserStatus } from "./queries";
+import { ASSIGNABLE_BRANCH_STATUSES, canViewUser, loadUserRecord, type UserRecord, type UserStatus } from "./queries";
 
 /**
  * User administration use cases (FUNCTIONAL_REQUIREMENTS §9, WORKFLOWS §8).
@@ -48,14 +48,14 @@ const ProfileSchema = z.object({
 
 const unique = (values: readonly string[]) => [...new Set(values.map((v) => v.trim()).filter(Boolean))];
 
-/** Branch ids that exist and can take people (not rejected/archived). */
+/** Branch ids that exist and can take people (approved, active or suspended). */
 async function existingBranchIds(tx: Tx, ids: string[]): Promise<Set<string>> {
   const valid = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
   if (valid.length === 0) return new Set();
   const rows = await tx
     .select({ id: branches.id })
     .from(branches)
-    .where(and(inArray(branches.id, valid), notInArray(branches.status, ["REJECTED", "ARCHIVED"])));
+    .where(and(inArray(branches.id, valid), inArray(branches.status, [...ASSIGNABLE_BRANCH_STATUSES])));
   return new Set(rows.map((r) => r.id));
 }
 

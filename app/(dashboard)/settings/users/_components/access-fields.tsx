@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Building2, ShieldCheck } from "lucide-react";
-import { FieldError } from "./form-bits";
+import { FieldError } from "@/src/shared/ui/form";
 
 export type RoleOption = { code: string; name: string; description: string; scope: "INSTITUTION" | "BRANCH" };
 export type BranchOption = { id: string; code: string; name: string; status: string };
@@ -87,7 +87,7 @@ export function AccessFields({
                     <span className="text-slate-500">· {b.code}</span>
                     {b.status !== "ACTIVE" && (
                       <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
-                        {b.status === "PENDING_APPROVAL" ? "Pending approval" : b.status.toLowerCase()}
+                        {b.status === "APPROVED" ? "Approved, not active yet" : b.status.toLowerCase()}
                       </span>
                     )}
                   </span>

@@ -107,7 +107,13 @@ export type Session = typeof sessions.$inferSelect;
  * reads these now so its figures are real from day one).
  * ==================================================================== */
 
-export const branchStatuses = ["PENDING_APPROVAL", "ACTIVE", "REJECTED", "SUSPENDED", "ARCHIVED"] as const;
+/**
+ * Branch lifecycle (docs/WORKFLOWS.md §1): PENDING_APPROVAL → APPROVED (Main Center
+ * decision) → ACTIVE (separate, explicit activation) ⇄ SUSPENDED; or → REJECTED.
+ * Any decided branch can be ARCHIVED. Branch codes are never reused.
+ */
+export const branchStatuses = ["PENDING_APPROVAL", "APPROVED", "ACTIVE", "REJECTED", "SUSPENDED", "ARCHIVED"] as const;
+export type BranchStatus = (typeof branchStatuses)[number];
 
 export const branches = pgTable(
   "branches",
@@ -119,18 +125,22 @@ export const branches = pgTable(
     phone: varchar("phone", { length: 40 }),
     email: varchar("email", { length: 255 }),
     status: varchar("status", { length: 30, enum: branchStatuses }).notNull().default("PENDING_APPROVAL"),
+    /** BR-01: requested start date of the new branch. */
+    requestedStartDate: date("requested_start_date"),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    submittedBy: uuid("submitted_by").references((): AnyPgColumn => appUsers.id, { onDelete: "set null" }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     // Docs gap fixed: decided_by now references app_users.
     decidedBy: uuid("decided_by").references(() => appUsers.id),
     decisionReason: text("decision_reason"),
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     check(
       "branches_status_check",
-      sql`${t.status} IN ('PENDING_APPROVAL','ACTIVE','REJECTED','SUSPENDED','ARCHIVED')`,
+      sql`${t.status} IN ('PENDING_APPROVAL','APPROVED','ACTIVE','REJECTED','SUSPENDED','ARCHIVED')`,
     ),
   ],
 );
