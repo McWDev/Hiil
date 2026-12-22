@@ -17,14 +17,14 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="flex min-h-screen items-center justify-center bg-linear-to-b from-sky-100 via-sky-50 to-white px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-sky-600 text-lg font-bold text-white shadow-md shadow-sky-600/30">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-600 text-lg font-bold text-white shadow-md shadow-red-600/30 ring-4 ring-sky-200">
             H
           </div>
           <h1 className="text-2xl font-semibold text-slate-900">Hiil Aid Management System</h1>
           <p className="mt-1 text-sm text-slate-600">Sign in with your staff account</p>
         </div>
 
-        <div className="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm sm:p-8">
+        <div className="rounded-2xl border border-sky-100 border-t-4 border-t-red-600 bg-white p-6 shadow-md shadow-sky-900/5 sm:p-8">
           <Suspense fallback={<FormSkeleton />}>
             <LoginGate searchParams={searchParams} />
           </Suspense>
