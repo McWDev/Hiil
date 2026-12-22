@@ -4,6 +4,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db } from "@/src/shared/db/client";
 import { appUsers, sessions } from "@/src/shared/db/schema";
+import { SESSION_COOKIE } from "./cookie";
 
 /**
  * Database-backed sessions (docs/RBAC_SECURITY.md §5).
@@ -19,8 +20,7 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const SESSION_RENEW_THRESHOLD_MS = SESSION_TTL_MS / 2;
 
 const isProd = process.env.NODE_ENV === "production";
-// "__Host-" prefix forces Secure, Path=/ and no Domain in browsers (HTTPS only, so prod only).
-export const SESSION_COOKIE = isProd ? "__Host-hams_session" : "hams_session";
+export { SESSION_COOKIE };
 
 export type SessionUser = {
   id: string;
