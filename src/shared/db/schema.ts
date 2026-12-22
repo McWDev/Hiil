@@ -149,6 +149,61 @@ export const userBranchScopes = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
 );
 
+/* ---------- Roles and permissions (docs/RBAC_SECURITY.md; seeded from rbac/catalog.ts) ---------- */
+
+export const roleScopes = ["INSTITUTION", "BRANCH"] as const;
+
+export const roles = pgTable(
+  "roles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: varchar("code", { length: 60 }).notNull().unique(),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description"),
+    /** INSTITUTION roles apply everywhere (Main Center accounts only); BRANCH roles apply to assigned branches. */
+    scope: varchar("scope", { length: 20, enum: roleScopes }).notNull().default("BRANCH"),
+    /** Built-in roles are managed by the seed and cannot be edited in the app. */
+    isSystem: boolean("is_system").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("roles_scope_check", sql`${t.scope} IN ('INSTITUTION','BRANCH')`)],
+);
+
+export const permissions = pgTable("permissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: varchar("code", { length: 100 }).notNull().unique(),
+  description: text("description").notNull(),
+});
+
+export const rolePermissions = pgTable(
+  "role_permissions",
+  {
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    permissionId: uuid("permission_id")
+      .notNull()
+      .references(() => permissions.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })],
+);
+
+export const userRoles = pgTable(
+  "user_roles",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => appUsers.id, { onDelete: "cascade" }),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "restrict" }),
+    grantedBy: uuid("granted_by").references(() => appUsers.id, { onDelete: "set null" }),
+    grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.roleId] }), index("idx_user_roles_role").on(t.roleId)],
+);
+
 export const studentStatuses = ["ACTIVE", "INACTIVE", "GRADUATED", "WITHDRAWN", "TRANSFERRED"] as const;
 
 /** Institution-wide student identity; branch membership comes from enrollments. */

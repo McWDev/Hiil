@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false, // do not advertise the framework
+  experimental: {
+    authInterrupts: true, // enables forbidden() → app/forbidden.tsx (403)
+  },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders(isDev) }];
   },

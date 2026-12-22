@@ -36,25 +36,40 @@ function NavItem({ item, active, onNavigate }: { item: AppModule; active: boolea
   );
 }
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
+/** `visible`: module keys this user may see (decided on the server); null while loading. */
+type Visible = readonly string[] | null;
+
+function NavList({ visible, onNavigate }: { visible: Visible; onNavigate?: () => void }) {
   const pathname = usePathname();
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const modules = visible ? MODULES.filter((m) => visible.includes(m.key)) : [];
+  const showSettings = visible?.includes(SETTINGS.key) ?? false;
   return (
     <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
       <div className="space-y-1">
         <NavItem item={DASHBOARD} active={isActive(DASHBOARD.href)} onNavigate={onNavigate} />
       </div>
-      <div>
-        <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Modules</p>
-        <div className="space-y-1">
-          {MODULES.map((m) => (
-            <NavItem key={m.key} item={m} active={isActive(m.href)} onNavigate={onNavigate} />
+      {visible === null ? (
+        <div aria-hidden className="space-y-2 px-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-7 animate-pulse rounded-lg bg-slate-100" />
           ))}
         </div>
-      </div>
-      <div className="mt-auto space-y-1 border-t border-slate-100 pt-4">
-        <NavItem item={SETTINGS} active={isActive(SETTINGS.href)} onNavigate={onNavigate} />
-      </div>
+      ) : modules.length > 0 ? (
+        <div>
+          <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Modules</p>
+          <div className="space-y-1">
+            {modules.map((m) => (
+              <NavItem key={m.key} item={m} active={isActive(m.href)} onNavigate={onNavigate} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {showSettings && (
+        <div className="mt-auto space-y-1 border-t border-slate-100 pt-4">
+          <NavItem item={SETTINGS} active={isActive(SETTINGS.href)} onNavigate={onNavigate} />
+        </div>
+      )}
     </nav>
   );
 }
@@ -74,7 +89,7 @@ function Brand() {
 }
 
 /** Desktop: fixed sidebar. Mobile: menu button that opens a slide-over drawer. */
-export function SidebarNav() {
+export function SidebarNav({ visible }: { visible: Visible }) {
   const [open, setOpen] = useState(false);
 
   // Close the drawer on Escape (links close it via onNavigate).
@@ -90,7 +105,7 @@ export function SidebarNav() {
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
         <Brand />
-        <NavList />
+        <NavList visible={visible} />
       </aside>
 
       {/* Mobile menu button (rendered into the top bar area via fixed position) */}
@@ -120,7 +135,7 @@ export function SidebarNav() {
                 <X aria-hidden className="h-5 w-5" />
               </button>
             </div>
-            <NavList onNavigate={() => setOpen(false)} />
+            <NavList visible={visible} onNavigate={() => setOpen(false)} />
           </aside>
         </div>
       )}

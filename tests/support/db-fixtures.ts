@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { inArray, or, sql } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/src/shared/db/client";
-import { appUsers, auditLogs, userBranchScopes } from "@/src/shared/db/schema";
+import { appUsers, auditLogs, roles, userBranchScopes, userRoles } from "@/src/shared/db/schema";
 import { hashPassword } from "@/src/shared/auth/password";
 
 /** Unique, recognisable suffix for test rows ("zz_t_…"). */
@@ -37,6 +37,17 @@ export function userFixtures() {
     return ip;
   }
 
+  /** Gives a test user a role by code (catalogue must be synced: see db-setup). */
+  async function grantRole(userId: string, roleCode: string) {
+    const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.code, roleCode));
+    if (!role) throw new Error(`Unknown role ${roleCode}`);
+    await db.insert(userRoles).values({ userId, roleId: role.id });
+  }
+
+  async function assignBranch(userId: string, branchId: string) {
+    await db.insert(userBranchScopes).values({ userId, branchId });
+  }
+
   async function cleanup() {
     const conds = [];
     if (ids.length) {
@@ -50,5 +61,5 @@ export function userFixtures() {
     }
   }
 
-  return { createUser, testIp, cleanup, ids };
+  return { createUser, grantRole, assignBranch, testIp, cleanup, ids };
 }

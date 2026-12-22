@@ -12,6 +12,21 @@ cp .env.example .env.local   # fill in values
 npm run dev                  # http://localhost:3000
 ```
 
+## Roles and permissions
+
+Roles and permissions are defined in `src/modules/identity/rbac/catalog.ts` and
+copied into the database with:
+
+```bash
+npm run db:seed                                    # sync roles/permissions (safe to re-run)
+npm run db:seed -- --grant <username> SUPER_ADMIN  # bootstrap the first administrator
+```
+
+Institution roles (Super Admin, Main Center Admin, Auditor) apply to every
+branch and only work on Main Center accounts. Branch roles apply only to the
+branches assigned to the user. An account with no role can sign in and change
+its password, nothing else.
+
 ## Checks and tests
 
 ```bash

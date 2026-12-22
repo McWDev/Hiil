@@ -5,9 +5,9 @@ import Link from "next/link";
 import { ChevronDown, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { logout } from "../actions";
 
-type Props = { fullName: string; username: string; isMainCenter: boolean };
+type Props = { fullName: string; username: string; roleLabel: string };
 
-export function UserMenu({ fullName, username, isMainCenter }: Props) {
+export function UserMenu({ fullName, username, roleLabel: role }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -31,7 +31,6 @@ export function UserMenu({ fullName, username, isMainCenter }: Props) {
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join("");
-  const role = isMainCenter ? "Main Center" : "Branch staff";
 
   return (
     <div ref={ref} className="relative">

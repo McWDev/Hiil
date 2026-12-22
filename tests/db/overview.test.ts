@@ -4,13 +4,15 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/src/shared/db/client";
 import * as S from "@/src/shared/db/schema";
 import { getOverviewKpis, type OverviewKpis } from "@/src/modules/reporting/overview";
+import { loadAccess } from "@/src/modules/identity/rbac/access";
 import { uid, userFixtures } from "../support/db-fixtures";
 
 /**
  * Seeds two active branches (A, B) and one pending branch, then checks the
- * dashboard figures for a Main Center user, a user scoped to branch A, and a
- * user with no branch. Main Center figures are checked as ">=", since the
- * shared database may hold other data.
+ * dashboard figures per role: Super Admin (institution-wide), Branch Admin of
+ * branch A, Cashier of branch A (no finance/staff/branch figures), a Branch
+ * Admin with no branch, and an account with no role. Institution figures are
+ * checked as ">=", since the shared database may hold other data.
  */
 const fx = userFixtures();
 const tag = `ZZT${uid()}`;
@@ -24,17 +26,25 @@ const track = async <T extends { id: string }>(table: IdTable, rows: Promise<T[]
   return row!;
 };
 
-const viewers: Record<"main" | "branch" | "none", OverviewKpis> = {} as never;
+const viewers: Record<"main" | "branch" | "cashier" | "noBranch" | "noRole", OverviewKpis> = {} as never;
 
 beforeAll(async () => {
   const mc = await fx.createUser({ isMainCenter: true });
   const bu = await fx.createUser();
-  const nobody = await fx.createUser();
+  const cashier = await fx.createUser();
+  const noBranch = await fx.createUser();
+  const noRole = await fx.createUser();
+  await fx.grantRole(mc.id, "SUPER_ADMIN");
+  await fx.grantRole(bu.id, "BRANCH_ADMIN");
+  await fx.grantRole(cashier.id, "CASHIER");
+  await fx.grantRole(noBranch.id, "BRANCH_ADMIN");
 
   const A = await track(S.branches, db.insert(S.branches).values({ code: `${tag}-A`, name: "Test A", status: "ACTIVE" }).returning());
   const B = await track(S.branches, db.insert(S.branches).values({ code: `${tag}-B`, name: "Test B", status: "ACTIVE" }).returning());
   await track(S.branches, db.insert(S.branches).values({ code: `${tag}-C`, name: "Test C", status: "PENDING_APPROVAL" }).returning());
-  await db.insert(S.userBranchScopes).values({ userId: bu.id, branchId: A.id });
+  await fx.assignBranch(bu.id, A.id);
+  await fx.assignBranch(cashier.id, A.id);
+  await fx.assignBranch(noRole.id, A.id); // a branch alone grants nothing
 
   const year = await track(S.academicYears, db.insert(S.academicYears).values({ name: `${tag} year`, startsOn: "2026-01-01", endsOn: "2026-12-31" }).returning());
   const term = await track(S.terms, db.insert(S.terms).values({ academicYearId: year.id, name: "T1", startsOn: "2026-01-01", endsOn: "2026-06-30" }).returning());
@@ -70,11 +80,13 @@ beforeAll(async () => {
   await pay("3", A, "1000.00", { receivedAt: sql`now() - interval '40 days'` as unknown as Date }); // last month
   await pay("4", A, "70.00", { status: "REVERSED" });
 
-  const asViewer = (u: { id: string; username: string; fullName: string; isMainCenter: boolean }) =>
-    getOverviewKpis({ id: u.id, username: u.username, fullName: u.fullName, isMainCenter: u.isMainCenter });
-  viewers.main = await asViewer(mc);
-  viewers.branch = await asViewer(bu);
-  viewers.none = await asViewer(nobody);
+  const kpisFor = async (u: { id: string; username: string; fullName: string; isMainCenter: boolean }) =>
+    getOverviewKpis(await loadAccess({ id: u.id, username: u.username, fullName: u.fullName, isMainCenter: u.isMainCenter }));
+  viewers.main = await kpisFor(mc);
+  viewers.branch = await kpisFor(bu);
+  viewers.cashier = await kpisFor(cashier);
+  viewers.noBranch = await kpisFor(noBranch);
+  viewers.noRole = await kpisFor(noRole);
 });
 
 afterAll(async () => {
@@ -91,23 +103,23 @@ afterAll(async () => {
 });
 
 describe("dashboard KPIs (getOverviewKpis)", () => {
-  it("Main Center sees the whole institution", () => {
+  it("Super Admin sees the whole institution", () => {
     const k = viewers.main;
-    expect(k.scope).toBe("institution");
-    expect(k.activeStudents).toBeGreaterThanOrEqual(3);
-    expect(k.activeBranches).toBeGreaterThanOrEqual(2);
-    expect(k.pendingBranches).toBeGreaterThanOrEqual(1);
-    expect(k.activeStaff).toBeGreaterThanOrEqual(3);
-    expect(k.finance.collectedThisMonth).toBeGreaterThanOrEqual(350.5);
-    expect(k.finance.outstanding).toBeGreaterThanOrEqual(600);
+    expect(k.students?.scope).toBe("all");
+    expect(k.students!.active).toBeGreaterThanOrEqual(3);
+    expect(k.branches!.active).toBeGreaterThanOrEqual(2);
+    expect(k.branches!.pending).toBeGreaterThanOrEqual(1);
+    expect(k.staff!.active).toBeGreaterThanOrEqual(3);
+    expect(k.finance!.collectedThisMonth).toBeGreaterThanOrEqual(350.5);
+    expect(k.finance!.outstanding).toBeGreaterThanOrEqual(600);
   });
 
-  it("a branch user only sees their branch", () => {
+  it("a Branch Admin only sees their branch", () => {
     const k = viewers.branch;
-    expect(k).toMatchObject({ scope: "branches", branchCount: 1, activeBranches: 1, pendingBranches: 0 });
-    expect(k.activeStudents).toBe(2); // withdrawn and other-branch students excluded
-    expect(k.activeStaff).toBe(2);
-    expect(k.staffOnLeave).toBe(1);
+    expect(k.students).toMatchObject({ active: 2 }); // withdrawn and other-branch students excluded
+    expect(k.branches).toMatchObject({ active: 1, pending: 0 });
+    expect(k.staff).toMatchObject({ active: 2, onLeave: 1 });
+    expect(k.students!.scope).toHaveLength(1);
   });
 
   it("finance: collected this month excludes last month and reversed payments", () => {
@@ -115,11 +127,22 @@ describe("dashboard KPIs (getOverviewKpis)", () => {
   });
 
   it("finance: outstanding = open/partial charges minus posted allocations", () => {
-    expect(viewers.branch.finance.outstanding).toBe(300);
+    expect(viewers.branch.finance!.outstanding).toBe(300);
   });
 
-  it("a user without a branch sees zeros", () => {
-    const k = viewers.none;
-    expect([k.branchCount, k.activeStudents, k.activeStaff, k.finance.collectedThisMonth, k.finance.outstanding]).toEqual([0, 0, 0, 0, 0]);
+  it("a Cashier sees students only: no finance report, staff or branch figures", () => {
+    const k = viewers.cashier;
+    expect(k.students).toMatchObject({ active: 2 });
+    expect([k.finance, k.staff, k.branches]).toEqual([null, null, null]);
+  });
+
+  it("a branch role with no branch assigned sees zeros", () => {
+    const k = viewers.noBranch;
+    expect(k.students).toEqual({ scope: [], active: 0 });
+    expect(k.finance).toMatchObject({ scope: [], collectedThisMonth: 0, outstanding: 0 });
+  });
+
+  it("an account with no role sees nothing, even with a branch assigned", () => {
+    expect(viewers.noRole).toEqual({ students: null, branches: null, staff: null, finance: null });
   });
 });

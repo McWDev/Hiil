@@ -1,8 +1,9 @@
 import "server-only";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/src/shared/db/client";
-import { appUsers, auditLogs } from "@/src/shared/db/schema";
+import { appUsers, auditLogs, userBranchScopes } from "@/src/shared/db/schema";
 import type { SessionUser } from "@/src/shared/auth/session";
+import { canEverywhere, scopeFor, type Access } from "./rbac/policy";
 
 export type ActivityItem = {
   id: string;
@@ -43,10 +44,11 @@ export type SignInDay = {
 
 /**
  * Successful vs failed sign-ins per UTC day for the last `days` days (zero-filled).
- * Main Center sees the whole institution; everyone else sees only their own account.
+ * Holders of institution-wide `audit.view` see everyone; others see only their own account.
  */
-export async function getSignInSeries(viewer: SessionUser, days = 14): Promise<SignInDay[]> {
-  const scope = viewer.isMainCenter
+export async function getSignInSeries(access: Access, days = 14): Promise<SignInDay[]> {
+  const viewer = access.user;
+  const scope = canEverywhere(access, "audit.view")
     ? sql`true`
     : sql`(a.entity_id = ${viewer.id} or a.actor_user_id = ${viewer.id})`;
 
@@ -76,13 +78,28 @@ export async function getSignInSeries(viewer: SessionUser, days = 14): Promise<S
 
 export type StatusCount = { status: "ACTIVE" | "INVITED" | "SUSPENDED" | "DISABLED"; count: number };
 
-/** Accounts per status, in lifecycle order. Main Center only. */
-export async function getAccountStatusCounts(viewer: SessionUser): Promise<StatusCount[] | null> {
-  if (!viewer.isMainCenter) return null;
+/**
+ * Accounts per status, in lifecycle order. Needs `users.view`: institution-wide
+ * holders count every account; branch holders count accounts assigned to their branches.
+ * Returns null without the permission.
+ */
+export async function getAccountStatusCounts(access: Access): Promise<StatusCount[] | null> {
+  const scope = scopeFor(access, "users.view");
+  if (scope !== "all" && scope.length === 0) return access.branch.has("users.view") ? zeroCounts() : null;
+  const inBranches =
+    scope === "all"
+      ? sql`true`
+      : sql`exists (select 1 from ${userBranchScopes} where ${userBranchScopes.userId} = ${appUsers.id}
+               and ${inArray(userBranchScopes.branchId, [...scope])})`;
   const rows = await db
     .select({ status: appUsers.status, count: sql<number>`count(*)::int` })
     .from(appUsers)
+    .where(inBranches)
     .groupBy(appUsers.status);
   const order = ["ACTIVE", "INVITED", "SUSPENDED", "DISABLED"] as const;
   return order.map((status) => ({ status, count: rows.find((r) => r.status === status)?.count ?? 0 }));
+}
+
+function zeroCounts(): StatusCount[] {
+  return (["ACTIVE", "INVITED", "SUSPENDED", "DISABLED"] as const).map((status) => ({ status, count: 0 }));
 }

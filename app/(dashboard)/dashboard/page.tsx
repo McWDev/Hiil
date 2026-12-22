@@ -9,17 +9,19 @@ import {
   LogOut,
   ShieldAlert,
   ShieldCheck,
+  UserRoundCog,
   UsersRound,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { requireSession } from "@/src/shared/auth/dal";
+import { requireAccess } from "@/src/modules/identity/rbac/access";
+import { canAny, canEverywhere, primaryRoleLabel } from "@/src/modules/identity/rbac/policy";
 import {
   getAccountStatusCounts,
   getMyRecentActivity,
   getSignInSeries,
 } from "@/src/modules/identity/dashboard-stats";
-import { getOverviewKpis } from "@/src/modules/reporting/overview";
+import { getOverviewKpis, type KpiScope } from "@/src/modules/reporting/overview";
 import { MODULES, ROADMAP, TONES } from "@/src/shared/ui/modules";
 import { SignInChart } from "./_components/sign-in-chart";
 
@@ -58,37 +60,50 @@ export default function DashboardPage() {
         </aside>
       </div>
 
-      <section aria-labelledby="modules-heading">
-        <h2 id="modules-heading" className="mb-3 text-sm font-semibold text-slate-900">
-          Modules <span className="font-normal text-slate-500">· open as each phase is delivered</span>
-        </h2>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {MODULES.map((m) => {
-            const tone = TONES[m.tone];
-            const Icon = m.icon;
-            return (
-              <li key={m.key} className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition hover:bg-white">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone.tile}`}>
-                  <Icon aria-hidden className={`h-[18px] w-[18px] ${tone.icon}`} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-slate-900">{m.label}</span>
-                  <span className="block truncate text-xs text-slate-500">{m.description}</span>
-                </span>
-                <span className="shrink-0 text-xs text-slate-400">Phase {m.phase}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <Suspense fallback={null}>
+        <ModuleList />
+      </Suspense>
     </main>
   );
 }
 
 /* ---------------- Sections ---------------- */
 
+/** Modules this user's roles give access to (deny by default). */
+async function ModuleList() {
+  const access = await requireAccess();
+  const modules = MODULES.filter((m) => canAny(access, m.permissions));
+  if (modules.length === 0) return null;
+  return (
+    <section aria-labelledby="modules-heading">
+      <h2 id="modules-heading" className="mb-3 text-sm font-semibold text-slate-900">
+        Modules <span className="font-normal text-slate-500">· open as each phase is delivered</span>
+      </h2>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {modules.map((m) => {
+          const tone = TONES[m.tone];
+          const Icon = m.icon;
+          return (
+            <li key={m.key} className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition hover:bg-white">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone.tile}`}>
+                <Icon aria-hidden className={`h-[18px] w-[18px] ${tone.icon}`} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-slate-900">{m.label}</span>
+                <span className="block truncate text-xs text-slate-500">{m.description}</span>
+              </span>
+              <span className="shrink-0 text-xs text-slate-400">Phase {m.phase}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 async function Welcome() {
-  const { user } = await requireSession();
+  const access = await requireAccess();
+  const { user } = access;
   const firstName = user.fullName.split(/\s+/)[0];
   return (
     <section className="relative overflow-hidden rounded-2xl bg-linear-to-br from-sky-100 via-sky-50 to-blue-50 px-6 py-6 sm:px-8">
@@ -100,63 +115,88 @@ async function Welcome() {
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-sky-800 shadow-sm">
           <ShieldCheck aria-hidden className="h-3.5 w-3.5" />
-          {user.isMainCenter ? "Main Center" : "Branch staff"}
+          {primaryRoleLabel(access)}
         </span>
       </div>
     </section>
   );
 }
 
-/** One strip, four figures, hairline dividers (stat-tile contract: label · value · hint). */
+const scopeHint = (scope: KpiScope) =>
+  scope === "all" ? "Across all branches" : scope.length === 0 ? "No branch assigned to you yet" : "In your branches";
+
+const LG_COLS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:grid-cols-4"] as const;
+
+/**
+ * One strip of headline figures (stat-tile contract: label · value · hint).
+ * Each figure appears only if the user's roles allow it, scoped to their branches.
+ */
 async function KpiStrip() {
-  const { user } = await requireSession();
-  const k = await getOverviewKpis(user);
+  const access = await requireAccess();
+  if (access.roles.length === 0) return <NoRoleNotice />;
+  const k = await getOverviewKpis(access);
   const n = (v: number) => v.toLocaleString("en-US");
-  const money = (v: number) =>
+  const money = (v: number, currency: string) =>
     new Intl.NumberFormat("en-US", {
       style: "currency",
-      currency: k.finance.currency,
+      currency,
       notation: v >= 100_000 ? "compact" : "standard",
       maximumFractionDigits: v >= 100_000 ? 1 : 0,
     }).format(v);
-  const where = k.scope === "institution" ? "Across all branches" : "In your branches";
-  const noScope = k.scope === "branches" && k.branchCount === 0;
 
-  const items: { icon: LucideIcon; tone: keyof typeof TONES; label: string; value: string; hint: string }[] = [
-    {
+  const items: { icon: LucideIcon; tone: keyof typeof TONES; label: string; value: string; hint: string }[] = [];
+  if (k.students) {
+    items.push({
       icon: GraduationCap,
       tone: "indigo",
       label: "Active students",
-      value: n(k.activeStudents),
-      hint: noScope ? "No branch assigned to you yet" : where,
-    },
-    {
+      value: n(k.students.active),
+      hint: scopeHint(k.students.scope),
+    });
+  }
+  if (k.finance) {
+    const f = k.finance;
+    items.push({
       icon: Wallet,
       tone: "emerald",
       label: "Fees collected this month",
-      value: money(k.finance.collectedThisMonth),
-      hint: `${money(k.finance.outstanding)} outstanding · ${n(k.finance.paymentsThisMonth)} payments`,
-    },
-    {
+      value: money(f.collectedThisMonth, f.currency),
+      hint:
+        f.scope !== "all" && f.scope.length === 0
+          ? scopeHint(f.scope)
+          : `${money(f.outstanding, f.currency)} outstanding · ${n(f.paymentsThisMonth)} payments`,
+    });
+  }
+  if (k.branches) {
+    const b = k.branches;
+    items.push({
       icon: Building2,
       tone: "sky",
-      label: k.scope === "institution" ? "Total branches" : "Your branches",
-      value: n(k.activeBranches),
-      hint: k.pendingBranches > 0 ? `${n(k.pendingBranches)} awaiting approval` : "Active",
-    },
-    {
+      label: b.scope === "all" ? "Total branches" : "Your branches",
+      value: n(b.active),
+      hint:
+        b.scope !== "all" && b.scope.length === 0
+          ? scopeHint(b.scope)
+          : b.pending > 0
+            ? `${n(b.pending)} awaiting approval`
+            : "Active",
+    });
+  }
+  if (k.staff) {
+    items.push({
       icon: UsersRound,
       tone: "amber",
       label: "Active staff",
-      value: n(k.activeStaff),
-      hint: k.staffOnLeave > 0 ? `${n(k.staffOnLeave)} on leave` : where,
-    },
-  ];
+      value: n(k.staff.active),
+      hint: k.staff.onLeave > 0 ? `${n(k.staff.onLeave)} on leave` : scopeHint(k.staff.scope),
+    });
+  }
+  if (items.length === 0) return null;
 
   return (
     <section
       aria-label="Key figures"
-      className="grid divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
+      className={`grid divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white sm:grid-cols-2 sm:divide-y-0 lg:divide-x ${LG_COLS[items.length]}`}
     >
       {items.map(({ icon: Icon, tone, label, value, hint }) => (
         <div key={label} className="flex items-start gap-3 px-5 py-4">
@@ -174,18 +214,33 @@ async function KpiStrip() {
   );
 }
 
+function NoRoleNotice() {
+  return (
+    <section className="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-900">
+      <UserRoundCog aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
+      <div>
+        <p className="font-medium">Your account does not have a role yet.</p>
+        <p className="mt-0.5 text-sky-800">
+          Ask your branch administrator or the Main Center to give you a role. Until then you can only manage your
+          own account.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 async function SignInActivity() {
-  const { user } = await requireSession();
-  const data = await getSignInSeries(user, 14);
-  return <SignInChart data={data} scopeLabel={user.isMainCenter ? "all users" : "your account"} />;
+  const access = await requireAccess();
+  const data = await getSignInSeries(access, 14);
+  return <SignInChart data={data} scopeLabel={canEverywhere(access, "audit.view") ? "all users" : "your account"} />;
 }
 
 const STATUS_LABELS = { ACTIVE: "Active", INVITED: "Invited", SUSPENDED: "Suspended", DISABLED: "Disabled" } as const;
 
 /** Meter list: one hue (series slot 1), bars on one baseline, value at the tip. */
 async function AccountsByStatus() {
-  const { user } = await requireSession();
-  const rows = await getAccountStatusCounts(user);
+  const access = await requireAccess();
+  const rows = await getAccountStatusCounts(access);
   if (!rows) return null;
   const max = Math.max(...rows.map((r) => r.count), 1);
   const total = rows.reduce((s, r) => s + r.count, 0);
@@ -222,6 +277,8 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "auth.password.changed": { label: "Password changed", icon: KeyRound, tone: "sky" },
   "auth.password.change_failed": { label: "Wrong current password", icon: ShieldAlert, tone: "amber" },
   "auth.password.change_blocked": { label: "Password change blocked", icon: ShieldAlert, tone: "amber" },
+  "auth.access.denied": { label: "Access denied", icon: ShieldAlert, tone: "amber" },
+  "role.granted.cli": { label: "Role granted", icon: ShieldCheck, tone: "sky" },
 };
 
 function timeAgo(ageSeconds: number): string {
@@ -236,7 +293,7 @@ function timeAgo(ageSeconds: number): string {
 }
 
 async function RecentActivity() {
-  const { user } = await requireSession();
+  const { user } = await requireAccess();
   const items = await getMyRecentActivity(user, 5);
 
   return (

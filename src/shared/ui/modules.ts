@@ -12,6 +12,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import type { Permission } from "@/src/modules/identity/rbac/catalog";
 
 /**
  * Navigation + module catalogue (docs/IMPLEMENTATION_ROADMAP.md phases).
@@ -41,6 +42,8 @@ export type AppModule = {
   tone: Tone;
   phase: number;
   available: boolean;
+  /** Shown to users holding any of these permissions (deny by default). Empty = everyone signed in. */
+  permissions: readonly Permission[];
 };
 
 export const DASHBOARD: AppModule = {
@@ -52,18 +55,19 @@ export const DASHBOARD: AppModule = {
   tone: "sky",
   phase: 2,
   available: true,
+  permissions: [],
 };
 
 export const MODULES: AppModule[] = [
-  { key: "branches", label: "Branches", description: "Applications, approval and activation", href: "/branches", icon: Building2, tone: "sky", phase: 3, available: false },
-  { key: "students", label: "Students", description: "Admissions, profiles and enrollment", href: "/students", icon: GraduationCap, tone: "indigo", phase: 4, available: false },
-  { key: "academics", label: "Academics", description: "Years, terms, classes and subjects", href: "/academics", icon: BookOpen, tone: "violet", phase: 4, available: false },
-  { key: "attendance", label: "Attendance", description: "Daily lessons and summaries", href: "/attendance", icon: CalendarCheck, tone: "teal", phase: 5, available: false },
-  { key: "exams", label: "Examinations", description: "Marks, grading and results", href: "/exams", icon: ClipboardList, tone: "cyan", phase: 5, available: false },
-  { key: "finance", label: "Finance", description: "Fees, payments and receipts", href: "/finance", icon: Wallet, tone: "emerald", phase: 6, available: false },
-  { key: "hrm", label: "HR & Payroll", description: "Staff, leave and payroll", href: "/hrm", icon: UsersRound, tone: "amber", phase: 7, available: false },
-  { key: "transfers", label: "Transfers", description: "Move students between branches", href: "/transfers", icon: ArrowLeftRight, tone: "blue", phase: 8, available: false },
-  { key: "reports", label: "Reports", description: "Dashboards and exports", href: "/reports", icon: ChartColumn, tone: "slate", phase: 9, available: false },
+  { key: "branches", label: "Branches", description: "Applications, approval and activation", href: "/branches", icon: Building2, tone: "sky", phase: 3, available: false, permissions: ["branches.view"] },
+  { key: "students", label: "Students", description: "Admissions, profiles and enrollment", href: "/students", icon: GraduationCap, tone: "indigo", phase: 4, available: false, permissions: ["students.view"] },
+  { key: "academics", label: "Academics", description: "Years, terms, classes and subjects", href: "/academics", icon: BookOpen, tone: "violet", phase: 4, available: false, permissions: ["academics.view"] },
+  { key: "attendance", label: "Attendance", description: "Daily lessons and summaries", href: "/attendance", icon: CalendarCheck, tone: "teal", phase: 5, available: false, permissions: ["attendance.record", "attendance.report"] },
+  { key: "exams", label: "Examinations", description: "Marks, grading and results", href: "/exams", icon: ClipboardList, tone: "cyan", phase: 5, available: false, permissions: ["exams.view"] },
+  { key: "finance", label: "Finance", description: "Fees, payments and receipts", href: "/finance", icon: Wallet, tone: "emerald", phase: 6, available: false, permissions: ["finance.view"] },
+  { key: "hrm", label: "HR & Payroll", description: "Staff, leave and payroll", href: "/hrm", icon: UsersRound, tone: "amber", phase: 7, available: false, permissions: ["hrm.staff.view"] },
+  { key: "transfers", label: "Transfers", description: "Move students between branches", href: "/transfers", icon: ArrowLeftRight, tone: "blue", phase: 8, available: false, permissions: ["transfers.view", "students.transfer.request"] },
+  { key: "reports", label: "Reports", description: "Dashboards and exports", href: "/reports", icon: ChartColumn, tone: "slate", phase: 9, available: false, permissions: ["reports.view"] },
 ];
 
 export const SETTINGS: AppModule = {
@@ -75,6 +79,7 @@ export const SETTINGS: AppModule = {
   tone: "slate",
   phase: 2,
   available: false,
+  permissions: ["users.view", "roles.assign", "settings.manage"],
 };
 
 /** Roadmap phases 0–10 (11 total). Phases 0–1 done; phase 2 in progress (login done, roles next). */
@@ -83,5 +88,5 @@ export const ROADMAP = {
   totalPhases: 11,
   currentPhase: 2,
   currentLabel: "Identity & governance",
-  currentDetail: "Secure sign-in is live. Roles, permissions and branch access come next.",
+  currentDetail: "Sign-in, roles and permissions are live. User management screens come next.",
 };

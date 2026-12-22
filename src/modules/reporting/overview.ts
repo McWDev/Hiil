@@ -8,62 +8,85 @@ import {
   studentCharges,
   studentEnrollments,
   students,
-  userBranchScopes,
 } from "@/src/shared/db/schema";
 import { institution } from "@/src/shared/config";
-import type { SessionUser } from "@/src/shared/auth/session";
+import type { Permission } from "@/src/modules/identity/rbac/catalog";
+import type { Access } from "@/src/modules/identity/rbac/policy";
+
+/** "all" = whole institution; otherwise the branches the figure covers (may be empty). */
+export type KpiScope = "all" | readonly string[];
 
 export type OverviewKpis = {
-  scope: "institution" | "branches";
-  /** Branches this viewer may see (null = all, Main Center). */
-  branchCount: number;
-  activeStudents: number;
-  activeBranches: number;
-  pendingBranches: number;
-  activeStaff: number;
-  staffOnLeave: number;
+  /** Each figure is null when the viewer lacks its permission (the card is not shown). */
+  students: { scope: KpiScope; active: number } | null;
+  branches: { scope: KpiScope; active: number; pending: number } | null;
+  staff: { scope: KpiScope; active: number; onLeave: number } | null;
   finance: {
+    scope: KpiScope;
     currency: string;
     collectedThisMonth: number;
     paymentsThisMonth: number;
     outstanding: number;
-  };
+  } | null;
 };
 
+/** The scope of one dashboard figure: null if the viewer may not see it at all. */
+function figureScope(access: Access, permission: Permission): KpiScope | null {
+  if (access.institution.has(permission)) return "all";
+  if (access.branch.has(permission)) return access.branchIds;
+  return null;
+}
+
 /**
- * Headline figures for the dashboard, scoped on the server
- * (docs/RBAC_SECURITY.md §4): Main Center sees the institution; everyone else
- * sees only branches assigned to them in user_branch_scopes.
+ * Headline figures for the dashboard, scoped on the server (docs/RBAC_SECURITY.md §1, §4).
+ * Each figure needs its own permission, and covers the whole institution or only
+ * the viewer's assigned branches depending on the role that grants it:
+ *   students → students.view · branches → branches.view
+ *   staff → hrm.staff.view · finance → reports.finance.view
  * Money is summed in PostgreSQL numeric and only converted for display.
  */
-export async function getOverviewKpis(viewer: SessionUser): Promise<OverviewKpis> {
+export async function getOverviewKpis(access: Access): Promise<OverviewKpis> {
   const currency = institution.currency;
+  const scopes = {
+    students: figureScope(access, "students.view"),
+    branches: figureScope(access, "branches.view"),
+    staff: figureScope(access, "hrm.staff.view"),
+    finance: figureScope(access, "reports.finance.view"),
+  };
 
-  let scoped: string[] | null = null; // null = all branches
-  if (!viewer.isMainCenter) {
-    const rows = await db
-      .select({ id: userBranchScopes.branchId })
-      .from(userBranchScopes)
-      .where(eq(userBranchScopes.userId, viewer.id));
-    scoped = rows.map((r) => r.id);
-    if (scoped.length === 0) return empty("branches", currency);
-  }
+  const [students, branches, staff, finance] = await Promise.all([
+    scopes.students && countStudents(scopes.students),
+    scopes.branches && countBranches(scopes.branches),
+    scopes.staff && countStaff(scopes.staff),
+    scopes.finance && sumFinance(scopes.finance, currency),
+  ]);
+  return { students, branches, staff, finance };
+}
 
-  const inScope = (col: Parameters<typeof inArray>[0]): SQL => (scoped ? inArray(col, scoped) : sql`true`);
-  const monthStart = sql`date_trunc('month', now())`;
+const NONE = sql`false`;
+/** WHERE fragment restricting a branch column to the scope. */
+function inScope(scope: KpiScope, col: Parameters<typeof inArray>[0]): SQL {
+  if (scope === "all") return sql`true`;
+  return scope.length ? inArray(col, [...scope]) : NONE;
+}
 
-  const [[br], [stu], [stf], [paid], [owed]] = await Promise.all([
-    db
-      .select({
-        active: sql<number>`count(*) filter (where ${branches.status} = 'ACTIVE')::int`,
-        pending: sql<number>`count(*) filter (where ${branches.status} = 'PENDING_APPROVAL')::int`,
-      })
-      .from(branches)
-      .where(inScope(branches.id)),
+async function countBranches(scope: KpiScope) {
+  const [row] = await db
+    .select({
+      active: sql<number>`count(*) filter (where ${branches.status} = 'ACTIVE')::int`,
+      pending: sql<number>`count(*) filter (where ${branches.status} = 'PENDING_APPROVAL')::int`,
+    })
+    .from(branches)
+    .where(inScope(scope, branches.id));
+  return { scope, active: row?.active ?? 0, pending: row?.pending ?? 0 };
+}
 
-    // Main Center: every ACTIVE student. Branches: ACTIVE students with an ACTIVE enrollment there.
-    scoped
-      ? db
+/** Institution: every ACTIVE student. Branches: ACTIVE students with an ACTIVE enrollment there. */
+async function countStudents(scope: KpiScope) {
+  const [row] =
+    scope === "all"
+      ? await db.select({ n: sql<number>`count(*)::int` }).from(students).where(eq(students.status, "ACTIVE"))
+      : await db
           .select({ n: sql<number>`count(distinct ${studentEnrollments.studentId})::int` })
           .from(studentEnrollments)
           .innerJoin(students, eq(students.id, studentEnrollments.studentId))
@@ -71,22 +94,27 @@ export async function getOverviewKpis(viewer: SessionUser): Promise<OverviewKpis
             and(
               eq(studentEnrollments.status, "ACTIVE"),
               eq(students.status, "ACTIVE"),
-              inArray(studentEnrollments.branchId, scoped),
+              inScope(scope, studentEnrollments.branchId),
             ),
-          )
-      : db
-          .select({ n: sql<number>`count(*)::int` })
-          .from(students)
-          .where(eq(students.status, "ACTIVE")),
+          );
+  return { scope, active: row?.n ?? 0 };
+}
 
-    db
-      .select({
-        active: sql<number>`count(*) filter (where ${staff.employmentStatus} = 'ACTIVE')::int`,
-        onLeave: sql<number>`count(*) filter (where ${staff.employmentStatus} = 'ON_LEAVE')::int`,
-      })
-      .from(staff)
-      .where(inScope(staff.branchId)),
+async function countStaff(scope: KpiScope) {
+  const [row] = await db
+    .select({
+      active: sql<number>`count(*) filter (where ${staff.employmentStatus} = 'ACTIVE')::int`,
+      onLeave: sql<number>`count(*) filter (where ${staff.employmentStatus} = 'ON_LEAVE')::int`,
+    })
+    .from(staff)
+    .where(inScope(scope, staff.branchId));
+  return { scope, active: row?.active ?? 0, onLeave: row?.onLeave ?? 0 };
+}
 
+async function sumFinance(scope: KpiScope, currency: string) {
+  const monthStart = sql`date_trunc('month', now())`;
+
+  const [[paid], [owed]] = await Promise.all([
     db
       .select({
         total: sql<string>`coalesce(sum(${payments.amount}), 0)::text`,
@@ -98,7 +126,7 @@ export async function getOverviewKpis(viewer: SessionUser): Promise<OverviewKpis
           eq(payments.status, "POSTED"),
           eq(payments.currency, currency),
           sql`${payments.receivedAt} >= ${monthStart}`,
-          inScope(payments.branchId),
+          inScope(scope, payments.branchId),
         ),
       ),
 
@@ -119,37 +147,16 @@ export async function getOverviewKpis(viewer: SessionUser): Promise<OverviewKpis
         and(
           inArray(studentCharges.status, ["OPEN", "PARTIAL"]),
           eq(studentCharges.currency, currency),
-          inScope(studentCharges.branchId),
+          inScope(scope, studentCharges.branchId),
         ),
       ),
   ]);
 
   return {
-    scope: scoped ? "branches" : "institution",
-    branchCount: scoped ? scoped.length : (br?.active ?? 0) + (br?.pending ?? 0),
-    activeStudents: stu?.n ?? 0,
-    activeBranches: br?.active ?? 0,
-    pendingBranches: br?.pending ?? 0,
-    activeStaff: stf?.active ?? 0,
-    staffOnLeave: stf?.onLeave ?? 0,
-    finance: {
-      currency,
-      collectedThisMonth: Number(paid?.total ?? 0),
-      paymentsThisMonth: paid?.count ?? 0,
-      outstanding: Math.max(0, Number(owed?.total ?? 0)),
-    },
-  };
-}
-
-function empty(scope: OverviewKpis["scope"], currency: string): OverviewKpis {
-  return {
     scope,
-    branchCount: 0,
-    activeStudents: 0,
-    activeBranches: 0,
-    pendingBranches: 0,
-    activeStaff: 0,
-    staffOnLeave: 0,
-    finance: { currency, collectedThisMonth: 0, paymentsThisMonth: 0, outstanding: 0 },
+    currency,
+    collectedThisMonth: Number(paid?.total ?? 0),
+    paymentsThisMonth: paid?.count ?? 0,
+    outstanding: Math.max(0, Number(owed?.total ?? 0)),
   };
 }
