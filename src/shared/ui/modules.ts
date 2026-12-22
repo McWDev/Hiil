@@ -82,11 +82,11 @@ export const SETTINGS: AppModule = {
   permissions: ["users.view", "roles.assign", "settings.manage"],
 };
 
-/** Roadmap phases 0–10 (11 total). Phases 0–1 done; phase 2 in progress (login done, roles next). */
+/** Roadmap phases 0–10 (11 total). Phases 0–2 done; phase 3 (Main Center and branches) is next. */
 export const ROADMAP = {
-  completedPhases: 2,
+  completedPhases: 3,
   totalPhases: 11,
-  currentPhase: 2,
-  currentLabel: "Identity & governance",
-  currentDetail: "Sign-in, roles, permissions and user management are live. A roles overview comes next.",
+  currentPhase: 3,
+  currentLabel: "Main Center & branches",
+  currentDetail: "Sign-in, roles, permissions and user management are complete. Next: branch applications, approval and activation.",
 };

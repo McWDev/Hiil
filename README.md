@@ -41,6 +41,10 @@ Administrators manage accounts under **Settings → Users** (`/settings/users`):
   everywhere immediately. Every change is audited with before/after values.
 - **Password reset link**: a 24-hour one-time link for people who forgot their password.
 
+**Settings → Roles** (`/settings/roles`) shows what each role can do, who it can
+appoint and how many people hold it, plus a permission comparison table. It
+warns Super Admins if the database no longer matches the catalogue.
+
 ## Checks and tests
 
 ```bash

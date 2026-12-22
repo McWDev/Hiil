@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Building2, ShieldCheck } from "lucide-react";
 import { FieldError } from "./form-bits";
 
@@ -38,7 +39,12 @@ export function AccessFields({
         <legend className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <ShieldCheck aria-hidden className="h-4 w-4 text-sky-600" /> Roles
         </legend>
-        <p className="mt-0.5 text-xs text-slate-500">Roles decide what the person can do.</p>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Roles decide what the person can do.{" "}
+          <Link href="/settings/roles" target="_blank" className="font-medium text-sky-800 underline">
+            Compare roles
+          </Link>
+        </p>
         {roles.length === 0 && <p className="mt-3 text-sm text-slate-500">You cannot assign any roles.</p>}
         {institutionRoles.length > 0 && (
           <RoleGroup

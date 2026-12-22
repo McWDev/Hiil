@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "User · HAMS" };
 
 export default function UserPage({ params }: PageProps<"/settings/users/[id]">) {
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <Link href="/settings/users" className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-sky-800">
         <ArrowLeft aria-hidden className="h-4 w-4" /> All users
       </Link>

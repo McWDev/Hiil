@@ -66,7 +66,7 @@ export async function loadUserRecord(id: string, executor: Executor = db): Promi
  * Who may see an account (users.view): institution-wide holders see everyone;
  * branch holders see accounts assigned to one of their branches. Everyone sees themselves.
  */
-function visibilityFilter(access: Access): SQL {
+export function visibilityFilter(access: Access): SQL {
   const scope = scopeFor(access, "users.view");
   const self = eq(appUsers.id, access.user.id);
   if (scope === "all") return sql`true`;
