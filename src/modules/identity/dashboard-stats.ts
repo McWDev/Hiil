@@ -71,3 +71,58 @@ export async function getMyRecentActivity(viewer: SessionUser, limit = 6): Promi
     .orderBy(desc(auditLogs.occurredAt))
     .limit(limit);
 }
+
+/* ---------------- Chart data ---------------- */
+
+export type SignInDay = {
+  /** ISO date (YYYY-MM-DD, UTC). */
+  date: string;
+  succeeded: number;
+  failed: number;
+};
+
+/**
+ * Successful vs failed sign-ins per UTC day for the last `days` days (zero-filled).
+ * Main Center sees the whole institution; everyone else sees only their own account.
+ */
+export async function getSignInSeries(viewer: SessionUser, days = 14): Promise<SignInDay[]> {
+  const scope = viewer.isMainCenter
+    ? sql`true`
+    : sql`(a.entity_id = ${viewer.id} or a.actor_user_id = ${viewer.id})`;
+
+  const result = await db.execute<{ day: string; succeeded: number; failed: number }>(sql`
+    with days as (
+      select generate_series(
+        (now() at time zone 'utc')::date - ${days - 1}::int,
+        (now() at time zone 'utc')::date,
+        interval '1 day'
+      )::date as day
+    )
+    select
+      to_char(d.day, 'YYYY-MM-DD') as day,
+      count(a.id) filter (where a.action = 'auth.login.succeeded')::int as succeeded,
+      count(a.id) filter (where a.action = 'auth.login.failed')::int as failed
+    from days d
+    left join ${auditLogs} a
+      on (a.occurred_at at time zone 'utc')::date = d.day
+     and a.action in ('auth.login.succeeded', 'auth.login.failed')
+     and ${scope}
+    group by d.day
+    order by d.day
+  `);
+
+  return result.rows.map((r) => ({ date: r.day, succeeded: Number(r.succeeded), failed: Number(r.failed) }));
+}
+
+export type StatusCount = { status: "ACTIVE" | "INVITED" | "SUSPENDED" | "DISABLED"; count: number };
+
+/** Accounts per status, in lifecycle order. Main Center only. */
+export async function getAccountStatusCounts(viewer: SessionUser): Promise<StatusCount[] | null> {
+  if (!viewer.isMainCenter) return null;
+  const rows = await db
+    .select({ status: appUsers.status, count: sql<number>`count(*)::int` })
+    .from(appUsers)
+    .groupBy(appUsers.status);
+  const order = ["ACTIVE", "INVITED", "SUSPENDED", "DISABLED"] as const;
+  return order.map((status) => ({ status, count: rows.find((r) => r.status === status)?.count ?? 0 }));
+}
