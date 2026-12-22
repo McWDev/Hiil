@@ -85,7 +85,11 @@ export const auditLogs = pgTable(
     requestId: varchar("request_id", { length: 100 }),
     metadata: jsonb("metadata").notNull().default({}),
   },
-  (t) => [index("idx_audit_entity_time").on(t.entityType, t.entityId, t.occurredAt.desc())],
+  (t) => [
+    index("idx_audit_entity_time").on(t.entityType, t.entityId, t.occurredAt.desc()),
+    // Login rate limiting looks up recent failures by action + time.
+    index("idx_audit_action_time").on(t.action, t.occurredAt.desc()),
+  ],
 );
 
 export type AppUser = typeof appUsers.$inferSelect;

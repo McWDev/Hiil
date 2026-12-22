@@ -1,0 +1,1 @@
+CREATE INDEX "idx_audit_action_time" ON "audit_logs" USING btree ("action","occurred_at" DESC NULLS LAST);
