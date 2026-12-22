@@ -42,7 +42,7 @@ export function LoginForm({ next }: { next?: string }) {
           defaultValue={state.identifier}
           aria-invalid={idError ? true : undefined}
           aria-describedby={idError ? "identifier-error" : undefined}
-          className="block w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 aria-invalid:border-red-500"
+          className="block w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-400/30 aria-invalid:border-red-500"
         />
         {idError && (
           <p id="identifier-error" className="mt-1.5 text-sm text-red-700">
@@ -64,7 +64,7 @@ export function LoginForm({ next }: { next?: string }) {
             required
             aria-invalid={pwError ? true : undefined}
             aria-describedby={pwError ? "password-error" : undefined}
-            className="block w-full rounded-lg border border-slate-300 px-3 py-2.5 pr-16 text-slate-900 shadow-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 aria-invalid:border-red-500"
+            className="block w-full rounded-lg border border-slate-300 px-3 py-2.5 pr-16 text-slate-900 shadow-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-400/30 aria-invalid:border-red-500"
           />
           <button
             type="button"
@@ -86,7 +86,7 @@ export function LoginForm({ next }: { next?: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="flex w-full items-center justify-center rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
+        className="flex w-full items-center justify-center rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:opacity-70"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>
