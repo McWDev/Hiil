@@ -2,9 +2,9 @@ import "server-only";
 import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/src/shared/db/client";
-import { branches, staff, studentEnrollments, userBranchScopes } from "@/src/shared/db/schema";
+import { branches, staff, studentEnrollments, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
 import { recordAudit } from "@/src/shared/audit/audit";
-import { can, type Access } from "@/src/modules/identity/rbac/policy";
+import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
 import { canEditBranch, canViewBranch } from "./queries";
 import { BRANCH_CODE_PATTERN, TRANSITIONS, canTransition, type BranchAction } from "./lifecycle";
 
@@ -56,14 +56,18 @@ const CodeSchema = z
 export type BranchDetailsInput = z.input<typeof DetailsSchema>;
 
 /* ------------------------------------------------------------------ */
-/* Submit an application (BR-01, BR-02)                               */
+/* Create a branch (BR-01, BR-02)                                     */
 /* ------------------------------------------------------------------ */
 
-export async function submitBranch(
+/**
+ * Main Center approvers create an Active branch directly. Others (e.g. Branch
+ * Admins) create a request that waits for Main Center approval.
+ */
+export async function createBranch(
   access: Access,
   input: BranchDetailsInput & { code: string },
-): Promise<BranchResult<{ branchId: string }>> {
-  if (!can(access, "branches.create")) return fail("You do not have permission to submit branch applications.");
+): Promise<BranchResult<{ branchId: string; status: BranchStatus }>> {
+  if (!can(access, "branches.create")) return fail("You do not have permission to create branches.");
   const details = DetailsSchema.safeParse(input);
   const code = CodeSchema.safeParse(input.code);
   if (!details.success || !code.success) {
@@ -82,22 +86,31 @@ export async function submitBranch(
       const [taken] = await tx.select({ id: branches.id }).from(branches).where(eq(branches.code, code.data)).limit(1);
       if (taken) return { ok: false, fieldErrors: { code: ["This code is already in use or was used before. Codes are never reused."] } } as const;
 
+      // A Main Center approver creating a branch is the decision itself: it opens straight away.
+      const direct = canEverywhere(access, "branches.approve");
       const [branch] = await tx
         .insert(branches)
-        .values({ code: code.data, ...details.data, status: "PENDING_APPROVAL", submittedBy: access.user.id })
-        .returning({ id: branches.id });
+        .values({
+          code: code.data,
+          ...details.data,
+          submittedBy: access.user.id,
+          ...(direct
+            ? { status: "ACTIVE" as const, decidedAt: sql`now()`, decidedBy: access.user.id, activatedAt: sql`now()` }
+            : { status: "PENDING_APPROVAL" as const }),
+        })
+        .returning({ id: branches.id, status: branches.status });
       await recordAudit(
         {
-          action: "branch.submitted",
+          action: direct ? "branch.created" : "branch.submitted",
           entityType: "branch",
           entityId: branch!.id,
           branchId: branch!.id,
           actorUserId: access.user.id,
-          metadata: { code: code.data, name: details.data.name },
+          metadata: { code: code.data, name: details.data.name, status: branch!.status },
         },
         tx,
       );
-      return { ok: true, branchId: branch!.id } as const;
+      return { ok: true, branchId: branch!.id, status: branch!.status } as const;
     });
   } catch (e) {
     if ((e as { cause?: { code?: string } }).cause?.code === "23505") {

@@ -40,7 +40,7 @@ const STATUS_HELP: Record<BranchStatus, string> = {
   APPROVED: "Approved by Main Center. Assign the branch's staff in Settings → Users, then activate it.",
   ACTIVE: "The branch is operating. Its assigned staff can work in it.",
   SUSPENDED: "Suspended. Its people can view records but cannot create or change them.",
-  REJECTED: "The application was rejected. The code cannot be reused.",
+  REJECTED: "The request was rejected. The code cannot be reused.",
   ARCHIVED: "Closed for good. History is kept; the code can never be reused.",
 };
 
@@ -59,10 +59,10 @@ async function BranchView({
 
   return (
     <>
-      {sp.submitted === "1" && b.status === "PENDING_APPROVAL" && (
+      {sp.created === "1" && (b.status === "PENDING_APPROVAL" || b.status === "ACTIVE") && (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-          Application submitted. Main Center will review it.
+          {b.status === "ACTIVE" ? "Branch created. It is active and ready to use." : "Request sent. Main Center will review it."}
         </p>
       )}
 
@@ -175,7 +175,8 @@ async function BranchView({
 }
 
 const EVENT_LABELS: Record<string, string> = {
-  "branch.submitted": "Application submitted",
+  "branch.created": "Branch created",
+  "branch.submitted": "Request sent for approval",
   "branch.updated": "Details changed",
   "branch.approved": "Approved",
   "branch.rejected": "Rejected",

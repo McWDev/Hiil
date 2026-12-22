@@ -22,7 +22,7 @@ export default function BranchesPage({ searchParams }: PageProps<"/branches">) {
           </span>
           <div>
             <h1 className="text-xl font-semibold text-slate-900">Branches</h1>
-            <p className="text-sm text-slate-600">Applications, Main Center approval, activation and suspension.</p>
+            <p className="text-sm text-slate-600">Create, open and suspend the institution’s branches.</p>
           </div>
         </div>
         <Suspense fallback={null}>
@@ -41,7 +41,7 @@ async function NewButton() {
   if (!can(access, "branches.create")) return null;
   return (
     <Link href="/branches/new" className={primaryButton}>
-      <Plus aria-hidden className="h-4 w-4" /> New branch application
+      <Plus aria-hidden className="h-4 w-4" /> New branch
     </Link>
   );
 }
@@ -70,7 +70,7 @@ async function BranchList({ searchParams }: { searchParams: PageProps<"/branches
     <>
       {approver && waiting > 0 && !status && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {counts.PENDING_APPROVAL ? `${counts.PENDING_APPROVAL} application${counts.PENDING_APPROVAL === 1 ? "" : "s"} waiting for your decision` : ""}
+          {counts.PENDING_APPROVAL ? `${counts.PENDING_APPROVAL} branch request${counts.PENDING_APPROVAL === 1 ? "" : "s"} waiting for your decision` : ""}
           {counts.PENDING_APPROVAL && counts.APPROVED ? " · " : ""}
           {counts.APPROVED ? `${counts.APPROVED} approved branch${counts.APPROVED === 1 ? "" : "es"} not yet activated` : ""}
         </p>
@@ -108,7 +108,7 @@ async function BranchList({ searchParams }: { searchParams: PageProps<"/branches
           <div className="px-5 py-14 text-center">
             <p className="text-sm text-slate-600">{total === 0 ? "No branches yet." : "No branches match."}</p>
             {total === 0 && can(access, "branches.create") && (
-              <Link href="/branches/new" className="mt-3 inline-block text-sm font-medium text-sky-800 underline">Submit the first branch application</Link>
+              <Link href="/branches/new" className="mt-3 inline-block text-sm font-medium text-sky-800 underline">Create the first branch</Link>
             )}
           </div>
         ) : (

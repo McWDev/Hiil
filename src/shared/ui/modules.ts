@@ -59,7 +59,7 @@ export const DASHBOARD: AppModule = {
 };
 
 export const MODULES: AppModule[] = [
-  { key: "branches", label: "Branches", description: "Applications, approval and activation", href: "/branches", icon: Building2, tone: "sky", phase: 3, available: true, permissions: ["branches.view"] },
+  { key: "branches", label: "Branches", description: "Create, open and suspend branches", href: "/branches", icon: Building2, tone: "sky", phase: 3, available: true, permissions: ["branches.view"] },
   { key: "students", label: "Students", description: "Admissions, profiles and enrollment", href: "/students", icon: GraduationCap, tone: "indigo", phase: 4, available: false, permissions: ["students.view"] },
   { key: "academics", label: "Academics", description: "Years, terms, classes and subjects", href: "/academics", icon: BookOpen, tone: "violet", phase: 4, available: false, permissions: ["academics.view"] },
   { key: "attendance", label: "Attendance", description: "Daily lessons and summaries", href: "/attendance", icon: CalendarCheck, tone: "teal", phase: 5, available: false, permissions: ["attendance.record", "attendance.report"] },
@@ -88,5 +88,5 @@ export const ROADMAP = {
   totalPhases: 11,
   currentPhase: 3,
   currentLabel: "Main Center & branches",
-  currentDetail: "Branch applications, approval, activation and suspension are live. Next: the central dashboard for all branches.",
+  currentDetail: "Branch creation, approval and suspension are live. Next: the central dashboard for all branches.",
 };

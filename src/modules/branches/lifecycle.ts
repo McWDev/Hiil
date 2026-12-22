@@ -19,7 +19,7 @@ export type Transition = {
   from: readonly BranchStatus[];
   to: BranchStatus;
   permission: Permission;
-  /** BR-05: suspend/archive need a reason; a rejection must be explained to the applicant. */
+  /** BR-05: suspend/archive need a reason; a rejection must be explained to the requester. */
   reasonRequired: boolean;
   label: string;
   /** Past tense, for messages and the audit trail. */
@@ -35,7 +35,7 @@ export const TRANSITIONS: Record<BranchAction, Transition> = {
     reasonRequired: false,
     label: "Approve",
     done: "approved",
-    explain: "Approves the application. The branch still needs to be activated before it can operate.",
+    explain: "Approves the request. The branch still needs to be activated before it can operate.",
   },
   reject: {
     from: ["PENDING_APPROVAL"],
@@ -44,7 +44,7 @@ export const TRANSITIONS: Record<BranchAction, Transition> = {
     reasonRequired: true,
     label: "Reject",
     done: "rejected",
-    explain: "Rejects the application. The reason is recorded and shown to the applicant.",
+    explain: "Rejects the request. The reason is recorded and shown to the person who sent it.",
   },
   activate: {
     from: ["APPROVED"],

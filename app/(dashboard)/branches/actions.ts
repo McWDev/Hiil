@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAccess } from "@/src/modules/identity/rbac/access";
-import { submitBranch, transitionBranch, updateBranchDetails, type BranchFieldErrors } from "@/src/modules/branches/commands";
+import { createBranch, transitionBranch, updateBranchDetails, type BranchFieldErrors } from "@/src/modules/branches/commands";
 import { BRANCH_ACTIONS, TRANSITIONS, type BranchAction } from "@/src/modules/branches/lifecycle";
 
 export type BranchFormState = {
@@ -28,12 +28,12 @@ const refresh = () => {
   revalidatePath("/dashboard");
 };
 
-export async function submitBranchAction(_prev: BranchFormState, fd: FormData): Promise<BranchFormState> {
+export async function createBranchAction(_prev: BranchFormState, fd: FormData): Promise<BranchFormState> {
   const access = await requireAccess();
-  const result = await submitBranch(access, { code: str(fd, "code"), ...details(fd) });
+  const result = await createBranch(access, { code: str(fd, "code"), ...details(fd) });
   if (!result.ok) return { error: result.error, fieldErrors: result.fieldErrors };
   refresh();
-  redirect(`/branches/${result.branchId}?submitted=1`);
+  redirect(`/branches/${result.branchId}?created=1`);
 }
 
 export async function updateBranchAction(branchId: string, _prev: BranchFormState, fd: FormData): Promise<BranchFormState> {

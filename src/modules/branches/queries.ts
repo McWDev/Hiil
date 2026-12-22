@@ -16,7 +16,7 @@ import { availableActions, type BranchAction } from "./lifecycle";
 
 /**
  * Who may see a branch (branches.view): institution-wide holders see all; branch
- * holders see their assigned branches. Applicants always see what they submitted.
+ * holders see their assigned branches. Requesters always see what they created.
  */
 function visibilityFilter(access: Access): SQL {
   const mine = eq(branches.submittedBy, access.user.id);
@@ -95,7 +95,7 @@ export type BranchDetail = {
   history: { id: string; action: string; occurredAt: Date; actorName: string | null; metadata: unknown }[];
 };
 
-/** Can the actor edit the branch's details? Main Center approvers, or the applicant while it is pending. */
+/** Can the actor edit the branch's details? Main Center approvers, or the requester while it is pending. */
 export function canEditBranch(access: Access, b: { status: BranchStatus; submittedBy: string | null }): boolean {
   if (b.status === "ARCHIVED") return false;
   if (canEverywhere(access, "branches.approve")) return true;

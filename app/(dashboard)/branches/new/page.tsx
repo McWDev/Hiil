@@ -3,10 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowLeft, Building2 } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
-import { submitBranchAction } from "../actions";
+import { canEverywhere } from "@/src/modules/identity/rbac/policy";
+import { createBranchAction } from "../actions";
 import { BranchForm } from "../_components/branch-form";
 
-export const metadata: Metadata = { title: "New branch application · HAMS" };
+export const metadata: Metadata = { title: "New branch · HAMS" };
 
 export default function NewBranchPage() {
   return (
@@ -20,8 +21,7 @@ export default function NewBranchPage() {
             <Building2 aria-hidden className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">New branch application</h1>
-            <p className="text-sm text-slate-600">The branch starts as pending. Main Center reviews and approves it before it can operate.</p>
+            <h1 className="text-xl font-semibold text-slate-900">New branch</h1>
           </div>
         </div>
       </div>
@@ -35,6 +35,16 @@ export default function NewBranchPage() {
 }
 
 async function Gate() {
-  await requirePermission("branches.create");
-  return <BranchForm mode="new" action={submitBranchAction} />;
+  const access = await requirePermission("branches.create");
+  const direct = canEverywhere(access, "branches.approve");
+  return (
+    <>
+      <p className="mb-5 text-sm text-slate-600">
+        {direct
+          ? "The branch is created as active and can start working straight away."
+          : "Main Center will review the request before the branch can operate."}
+      </p>
+      <BranchForm mode="new" direct={direct} action={createBranchAction} />
+    </>
+  );
 }

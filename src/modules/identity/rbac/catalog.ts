@@ -18,8 +18,8 @@
 export const PERMISSIONS = {
   // Branch governance
   "branches.view": "View branches",
-  "branches.create": "Submit branch applications",
-  "branches.approve": "Approve or reject branch applications",
+  "branches.create": "Create branches",
+  "branches.approve": "Approve or reject branch requests",
   "branches.suspend": "Suspend or reactivate branches",
   // Students
   "students.view": "View student records",
