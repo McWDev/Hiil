@@ -2,13 +2,22 @@
 
 import { useActionState } from "react";
 import { LoaderCircle } from "lucide-react";
-import { ErrorAlert, FieldError, SuccessAlert, inputClass } from "@/src/shared/ui/form";
-import type { BranchFormState } from "../actions";
+import { ErrorAlert, FieldError, SuccessAlert, inputClass } from "./form";
+
+/** The part of a form state the decision panel reads. */
+export type DecisionState = {
+  ok?: boolean;
+  message?: string;
+  error?: string;
+  fieldErrors?: { reason?: string[] };
+  /** The action that produced this state, so its panel reopens on an error. */
+  action?: string;
+};
 
 type ActionInfo = { action: string; label: string; explain: string; reasonRequired: boolean };
 
 /**
- * One disclosure per allowed lifecycle action; opening it shows a confirm step with a reason.
+ * One disclosure per allowed action (branch lifecycle, change decisions, student status); opening it shows a confirm step with a reason.
  * Native <details name> makes them exclusive and keeps the form usable without JavaScript.
  */
 export function DecisionForm({
@@ -16,12 +25,12 @@ export function DecisionForm({
   actions,
   group = "branch-decision",
 }: {
-  submit: (prev: BranchFormState, fd: FormData) => Promise<BranchFormState>;
+  submit: (prev: DecisionState, fd: FormData) => Promise<DecisionState>;
   actions: ActionInfo[];
   /** Name shared by the disclosures, so only one opens at a time; unique per form on a page. */
   group?: string;
 }) {
-  const [state, formAction, pending] = useActionState(submit, {} as BranchFormState);
+  const [state, formAction, pending] = useActionState(submit, {} as DecisionState);
 
   return (
     <div className="space-y-3">

@@ -20,7 +20,7 @@ import { cancelChangeAction, decideChangeAction, requestChangeAction, transition
 import { CancelChangeForm } from "../_components/cancel-change-form";
 import { BranchForm } from "../_components/branch-form";
 import { BranchStatusBadge } from "../_components/branch-status-badge";
-import { DecisionForm } from "../_components/decision-form";
+import { DecisionForm } from "@/src/shared/ui/decision-form";
 
 export const metadata: Metadata = { title: "Branch · HAMS" };
 

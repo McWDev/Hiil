@@ -6,7 +6,6 @@ import {
   payments,
   staff,
   studentCharges,
-  studentEnrollments,
   students,
 } from "@/src/shared/db/schema";
 import { institution } from "@/src/shared/config";
@@ -84,22 +83,12 @@ async function countBranches(scope: KpiScope) {
   return { scope, active: row?.active ?? 0, pending: row?.pending ?? 0 };
 }
 
-/** Institution: every ACTIVE student. Branches: ACTIVE students with an ACTIVE enrollment there. */
+/** ACTIVE students owned by the branches in scope (students.branch_id). */
 async function countStudents(scope: KpiScope) {
-  const [row] =
-    scope === "all"
-      ? await db.select({ n: sql<number>`count(*)::int` }).from(students).where(eq(students.status, "ACTIVE"))
-      : await db
-          .select({ n: sql<number>`count(distinct ${studentEnrollments.studentId})::int` })
-          .from(studentEnrollments)
-          .innerJoin(students, eq(students.id, studentEnrollments.studentId))
-          .where(
-            and(
-              eq(studentEnrollments.status, "ACTIVE"),
-              eq(students.status, "ACTIVE"),
-              inScope(scope, studentEnrollments.branchId),
-            ),
-          );
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(students)
+    .where(and(eq(students.status, "ACTIVE"), inScope(scope, students.branchId)));
   return { scope, active: row?.n ?? 0 };
 }
 

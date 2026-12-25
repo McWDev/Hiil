@@ -7,7 +7,6 @@ import {
   payments,
   staff,
   studentCharges,
-  studentEnrollments,
   students,
   userBranchScopes,
   type BranchStatus,
@@ -93,17 +92,10 @@ export async function getBranchBreakdown(access: Access, only: string | null = n
   const [studentRows, staffRows, paidRows, owedRows, userRows] = await Promise.all([
     ids.students.length
       ? db
-          .select({ branchId: studentEnrollments.branchId, n: sql<number>`count(distinct ${studentEnrollments.studentId})::int` })
-          .from(studentEnrollments)
-          .innerJoin(students, eq(students.id, studentEnrollments.studentId))
-          .where(
-            and(
-              eq(studentEnrollments.status, "ACTIVE"),
-              eq(students.status, "ACTIVE"),
-              inArray(studentEnrollments.branchId, ids.students),
-            ),
-          )
-          .groupBy(studentEnrollments.branchId)
+          .select({ branchId: students.branchId, n: sql<number>`count(*)::int` })
+          .from(students)
+          .where(and(eq(students.status, "ACTIVE"), inArray(students.branchId, ids.students)))
+          .groupBy(students.branchId)
       : [],
     ids.staff.length
       ? db

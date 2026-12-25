@@ -7,7 +7,6 @@ import {
   branchChangeRequests,
   branches,
   staff,
-  studentEnrollments,
   students,
   userBranchScopes,
   type BranchStatus,
@@ -124,10 +123,9 @@ export async function getBranchDetail(access: Access, id: string): Promise<Branc
   const [[people], [activeStudents], [activeStaff], history] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(userBranchScopes).where(eq(userBranchScopes.branchId, id)),
     db
-      .select({ n: sql<number>`count(distinct ${studentEnrollments.studentId})::int` })
-      .from(studentEnrollments)
-      .innerJoin(students, eq(students.id, studentEnrollments.studentId))
-      .where(and(eq(studentEnrollments.branchId, id), eq(studentEnrollments.status, "ACTIVE"), eq(students.status, "ACTIVE"))),
+      .select({ n: sql<number>`count(*)::int` })
+      .from(students)
+      .where(and(eq(students.branchId, id), eq(students.status, "ACTIVE"))),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(staff)

@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/src/shared/db/client";
-import { branchChangeRequests, branches, staff, studentEnrollments, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
+import { branchChangeRequests, branches, staff, studentEnrollments, students, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
 import { recordAudit } from "@/src/shared/audit/audit";
 import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
 import { canEditBranch, canViewBranch } from "./queries";
@@ -233,14 +233,16 @@ async function archiveBlockers(tx: Tx, branchId: string): Promise<string[]> {
       enrolled: count(
         sql`select count(*) from ${studentEnrollments} where ${and(eq(studentEnrollments.branchId, branchId), eq(studentEnrollments.status, "ACTIVE"))}`,
       ),
+      students: count(sql`select count(*) from ${students} where ${and(eq(students.branchId, branchId), eq(students.status, "ACTIVE"))}`),
       employed: count(
         sql`select count(*) from ${staff} where ${and(eq(staff.branchId, branchId), ne(staff.employmentStatus, "TERMINATED"))}`,
       ),
     })
     .from(sql`(select 1) as one`);
-  const { people, enrolled, employed } = row!;
+  const { people, students: owned, enrolled, employed } = row!;
   const out: string[] = [];
   if (people) out.push(`${people} user account${people === 1 ? "" : "s"}`);
+  if (owned) out.push(`${owned} active student${owned === 1 ? "" : "s"}`);
   if (enrolled) out.push(`${enrolled} active enrollment${enrolled === 1 ? "" : "s"}`);
   if (employed) out.push(`${employed} staff record${employed === 1 ? "" : "s"}`);
   return out;

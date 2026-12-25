@@ -10,6 +10,7 @@ import {
   index,
   integer,
   jsonb,
+  pgSequence,
   pgTable,
   text,
   timestamp,
@@ -278,13 +279,24 @@ export const userInvitations = pgTable(
 );
 
 export const studentStatuses = ["ACTIVE", "INACTIVE", "GRADUATED", "WITHDRAWN", "TRANSFERRED"] as const;
+export type StudentStatus = (typeof studentStatuses)[number];
 
 /** Institution-wide student identity; branch membership comes from enrollments. */
+/** ST-02: institution-wide student numbers ("2026-00001"); never reused. */
+export const studentNumberSeq = pgSequence("student_number_seq", { startWith: 1, increment: 1 });
+
 export const students = pgTable(
   "students",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     studentNumber: varchar("student_number", { length: 40 }).notNull().unique(),
+    /**
+     * Owning branch (docs gap: the schema only linked students to branches through
+     * enrollments). Changed only by the transfer workflow (ST-07), never by an edit.
+     */
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "restrict" }),
     firstName: varchar("first_name", { length: 100 }).notNull(),
     middleName: varchar("middle_name", { length: 100 }),
     lastName: varchar("last_name", { length: 100 }).notNull(),
@@ -292,13 +304,19 @@ export const students = pgTable(
     gender: varchar("gender", { length: 30 }),
     phone: varchar("phone", { length: 40 }),
     email: varchar("email", { length: 255 }),
+    address: text("address"),
     guardianName: varchar("guardian_name", { length: 180 }),
+    guardianRelationship: varchar("guardian_relationship", { length: 60 }),
     guardianPhone: varchar("guardian_phone", { length: 40 }),
     status: varchar("status", { length: 30, enum: studentStatuses }).notNull().default("ACTIVE"),
+    admissionDate: date("admission_date"),
+    createdBy: uuid("created_by").references(() => appUsers.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    index("students_branch_status_idx").on(t.branchId, t.status),
+    index("students_name_idx").on(sql`lower(${t.lastName})`, sql`lower(${t.firstName})`),
     check(
       "students_status_check",
       sql`${t.status} IN ('ACTIVE','INACTIVE','GRADUATED','WITHDRAWN','TRANSFERRED')`,

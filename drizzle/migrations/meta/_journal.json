@@ -50,6 +50,13 @@
       "when": 1798179381385,
       "tag": "0006_branch_change_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798181017740,
+      "tag": "0007_student_records",
+      "breakpoints": true
     }
   ]
 }

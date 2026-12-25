@@ -327,6 +327,9 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "branch.change_approved": { label: "Branch change approved", icon: FilePenLine, tone: "emerald" },
   "branch.change_rejected": { label: "Branch change rejected", icon: FilePenLine, tone: "slate" },
   "branch.change_cancelled": { label: "Branch change cancelled", icon: FilePenLine, tone: "slate" },
+  "student.registered": { label: "Student registered", icon: GraduationCap, tone: "indigo" },
+  "student.updated": { label: "Student profile updated", icon: GraduationCap, tone: "slate" },
+  "student.status_changed": { label: "Student status changed", icon: GraduationCap, tone: "amber" },
 };
 
 function timeAgo(ageSeconds: number): string {

@@ -87,6 +87,25 @@ branches, depending on their role:
   appears if the viewer’s role allows that figure.
 - **Waiting for you**: branch requests to approve or activate (Main Center approvers only).
 
+## Students
+
+**Students** (`/students`):
+
+- **Register** (Branch Admin, Academic Manager) only in an **active** branch. Each
+  student gets an institution-wide number such as `2026-00001`, from a database
+  sequence, so numbers are unique and never reused. Identity and guardian details are
+  required.
+- **Possible duplicates** (same name and date of birth anywhere in the
+  institution) must be confirmed before registering. A branch is told that a
+  match exists, but not who it is in another branch.
+- **Owning branch** is fixed at registration. Only the transfer workflow
+  (phase 8) will move a student.
+- **Search** by name, student number, guardian or phone. Branch staff see their
+  own branches’ students; Main Center searches the whole institution and can filter by branch.
+- **Status**: active, inactive, graduated (final) or withdrawn, always with a reason.
+  *Transferred* is set only by a transfer. Students in a suspended branch are read-only.
+- The audit trail records which fields changed, never the personal values.
+
 ## Checks and tests
 
 ```bash
