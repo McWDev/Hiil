@@ -2,11 +2,10 @@
 
 import { useActionState } from "react";
 import { LoaderCircle } from "lucide-react";
-import type { BranchAction } from "@/src/modules/branches/lifecycle";
 import { ErrorAlert, FieldError, SuccessAlert, inputClass } from "@/src/shared/ui/form";
 import type { BranchFormState } from "../actions";
 
-type ActionInfo = { action: BranchAction; label: string; explain: string; reasonRequired: boolean };
+type ActionInfo = { action: string; label: string; explain: string; reasonRequired: boolean };
 
 /**
  * One disclosure per allowed lifecycle action; opening it shows a confirm step with a reason.
@@ -15,9 +14,12 @@ type ActionInfo = { action: BranchAction; label: string; explain: string; reason
 export function DecisionForm({
   submit,
   actions,
+  group = "branch-decision",
 }: {
   submit: (prev: BranchFormState, fd: FormData) => Promise<BranchFormState>;
   actions: ActionInfo[];
+  /** Name shared by the disclosures, so only one opens at a time; unique per form on a page. */
+  group?: string;
 }) {
   const [state, formAction, pending] = useActionState(submit, {} as BranchFormState);
 
@@ -29,9 +31,9 @@ export function DecisionForm({
         {actions.map((a) => {
           const failed = !state.ok && state.action === a.action;
           const reasonErrors = failed ? state.fieldErrors?.reason : undefined;
-          const id = `reason-${a.action}`;
+          const id = `${group}-reason-${a.action}`;
           return (
-            <details key={a.action} name="branch-decision" open={failed || undefined} className="group rounded-xl border border-slate-200">
+            <details key={a.action} name={group} open={failed || undefined} className="group rounded-xl border border-slate-200">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-sky-50 group-open:rounded-b-none group-open:bg-sky-50">
                 {a.label}
                 <span className="text-xs font-normal text-slate-500 group-open:hidden">Choose</span>

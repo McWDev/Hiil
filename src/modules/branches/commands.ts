@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/src/shared/db/client";
-import { branches, staff, studentEnrollments, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
+import { branchChangeRequests, branches, staff, studentEnrollments, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
 import { recordAudit } from "@/src/shared/audit/audit";
 import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
 import { canEditBranch, canViewBranch } from "./queries";
@@ -30,7 +30,7 @@ const optional = (max: number, message = "Too long.") =>
     .max(max, { error: message })
     .transform((v) => v || null);
 
-const DetailsSchema = z.object({
+export const DetailsSchema = z.object({
   name: z.string().trim().min(2, { error: "Enter the branch name." }).max(160, { error: "Too long." }),
   address: optional(500),
   phone: z
@@ -189,6 +189,11 @@ export async function transitionBranch(
     if (action === "archive") {
       const blockers = await archiveBlockers(tx, branchId);
       if (blockers.length) return fail(`Move these out of the branch first: ${blockers.join(", ")}.`);
+      // An archived branch can no longer change: close any open change request (BR-07).
+      await tx
+        .update(branchChangeRequests)
+        .set({ status: "CANCELLED", decidedAt: sql`now()`, decidedBy: access.user.id, decisionReason: "Branch archived" })
+        .where(and(eq(branchChangeRequests.branchId, branchId), eq(branchChangeRequests.status, "PENDING")));
     }
 
     const decision = action === "approve" || action === "reject";

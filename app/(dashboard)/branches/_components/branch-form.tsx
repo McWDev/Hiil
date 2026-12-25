@@ -14,7 +14,10 @@ export type BranchValues = {
   requestedStartDate?: string | null;
 };
 
-/** New-branch form and details form (edit). The code is fixed once submitted. */
+/**
+ * New-branch form, details form (edit, Main Center) and change-request form
+ * (change, Branch Admins: BR-07). The code is fixed once submitted.
+ */
 export function BranchForm({
   action,
   values = {},
@@ -23,7 +26,7 @@ export function BranchForm({
 }: {
   action: (prev: BranchFormState, fd: FormData) => Promise<BranchFormState>;
   values?: BranchValues;
-  mode: "new" | "edit";
+  mode: "new" | "edit" | "change";
   /** New branch opens immediately (Main Center) instead of waiting for approval. */
   direct?: boolean;
 }) {
@@ -71,23 +74,40 @@ export function BranchForm({
           <input {...field("email")} type="email" maxLength={255} placeholder="branch@example.org" />
           <FieldError id="email-error" errors={fe.email} />
         </div>
-        <div>
-          <Label htmlFor="requestedStartDate">Requested start date</Label>
-          <input {...field("requestedStartDate")} type="date" />
-          <FieldError id="requestedStartDate-error" errors={fe.requestedStartDate} />
-        </div>
+        {mode === "change" ? (
+          <div className="sm:col-span-2">
+            <Label htmlFor="reason" hint="Main Center sees this when deciding.">Why is the change needed?</Label>
+            <textarea
+              id="reason"
+              name="reason"
+              rows={2}
+              maxLength={1000}
+              required
+              aria-invalid={fe.reason ? true : undefined}
+              aria-describedby={fe.reason ? "reason-error" : undefined}
+              className={inputClass}
+            />
+            <FieldError id="reason-error" errors={fe.reason} />
+          </div>
+        ) : (
+          <div>
+            <Label htmlFor="requestedStartDate">Requested start date</Label>
+            <input {...field("requestedStartDate")} type="date" />
+            <FieldError id="requestedStartDate-error" errors={fe.requestedStartDate} />
+          </div>
+        )}
       </div>
 
       <div className="flex justify-end border-t border-slate-100 pt-5">
         <button type="submit" disabled={pending} className={primaryButton}>
           {pending ? (
             <LoaderCircle aria-hidden className="h-4 w-4 animate-spin" />
-          ) : mode === "new" ? (
+          ) : mode !== "edit" ? (
             <Send aria-hidden className="h-4 w-4" />
           ) : (
             <Save aria-hidden className="h-4 w-4" />
           )}
-          {pending ? "Saving…" : mode === "edit" ? "Save details" : direct ? "Create branch" : "Send for approval"}
+          {pending ? "Saving…" : mode === "edit" ? "Save details" : mode === "change" ? "Send change request" : direct ? "Create branch" : "Send for approval"}
         </button>
       </div>
     </form>

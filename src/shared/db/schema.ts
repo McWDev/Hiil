@@ -159,6 +159,41 @@ export const userBranchScopes = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
 );
 
+export const changeRequestStatuses = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
+export type ChangeRequestStatus = (typeof changeRequestStatuses)[number];
+
+/** Branch fields that only Main Center may change directly (BR-07). */
+export type BranchChange = { from: string | null; to: string | null };
+export type BranchChanges = Partial<Record<"name" | "address" | "phone" | "email", BranchChange>>;
+
+/**
+ * BR-07: a branch asks Main Center to change centrally controlled details.
+ * At most one PENDING request per branch; approval applies `changes` to the branch.
+ */
+export const branchChangeRequests = pgTable(
+  "branch_change_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "restrict" }),
+    status: varchar("status", { length: 20, enum: changeRequestStatuses }).notNull().default("PENDING"),
+    /** Field → { from, to }; `from` is the value when the request was made. */
+    changes: jsonb("changes").$type<BranchChanges>().notNull(),
+    reason: text("reason").notNull(),
+    requestedBy: uuid("requested_by").references(() => appUsers.id, { onDelete: "set null" }),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedBy: uuid("decided_by").references(() => appUsers.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionReason: text("decision_reason"),
+  },
+  (t) => [
+    check("branch_change_requests_status_check", sql`${t.status} IN ('PENDING','APPROVED','REJECTED','CANCELLED')`),
+    uniqueIndex("uq_one_pending_change_per_branch").on(t.branchId).where(sql`${t.status} = 'PENDING'`),
+    index("branch_change_requests_branch_idx").on(t.branchId, t.requestedAt),
+  ],
+);
+
 /* ---------- Roles and permissions (docs/RBAC_SECURITY.md; seeded from rbac/catalog.ts) ---------- */
 
 export const roleScopes = ["INSTITUTION", "BRANCH"] as const;

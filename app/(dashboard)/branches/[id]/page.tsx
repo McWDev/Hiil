@@ -2,13 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Building2, CircleCheck, GraduationCap, Info, Pencil, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, CircleCheck, FilePenLine, GraduationCap, Info, Pencil, UsersRound } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
-import { can } from "@/src/modules/identity/rbac/policy";
+import { can, type Access } from "@/src/modules/identity/rbac/policy";
 import { getBranchDetail } from "@/src/modules/branches/queries";
 import { TRANSITIONS } from "@/src/modules/branches/lifecycle";
+import {
+  CHANGE_FIELDS,
+  CHANGE_FIELD_LABEL,
+  canDecideChanges,
+  canRequestChange,
+  getBranchChangeRequests,
+  type ChangeRequestView,
+} from "@/src/modules/branches/change-requests";
 import type { BranchStatus } from "@/src/shared/db/schema";
-import { transitionBranchAction, updateBranchAction } from "../actions";
+import { cancelChangeAction, decideChangeAction, requestChangeAction, transitionBranchAction, updateBranchAction } from "../actions";
+import { CancelChangeForm } from "../_components/cancel-change-form";
 import { BranchForm } from "../_components/branch-form";
 import { BranchStatusBadge } from "../_components/branch-status-badge";
 import { DecisionForm } from "../_components/decision-form";
@@ -133,6 +142,8 @@ async function BranchView({
         )}
       </div>
 
+      <ChangeRequests access={access} branch={b} />
+
       {detail.canEdit && (
         <details className="group rounded-2xl border border-slate-200 bg-white">
           <summary className="flex cursor-pointer items-center gap-2 px-5 py-4 font-semibold text-slate-900 sm:px-6">
@@ -184,7 +195,126 @@ const EVENT_LABELS: Record<string, string> = {
   "branch.suspended": "Suspended",
   "branch.reactivated": "Reactivated",
   "branch.archived": "Archived",
+  "branch.change_requested": "Change requested",
+  "branch.change_approved": "Change approved and applied",
+  "branch.change_rejected": "Change request rejected",
+  "branch.change_cancelled": "Change request cancelled",
 };
+
+const REQUEST_STATUS: Record<ChangeRequestView["status"], { label: string; cls: string }> = {
+  PENDING: { label: "Waiting", cls: "bg-amber-50 text-amber-800" },
+  APPROVED: { label: "Approved", cls: "bg-emerald-50 text-emerald-800" },
+  REJECTED: { label: "Rejected", cls: "bg-slate-100 text-slate-700" },
+  CANCELLED: { label: "Cancelled", cls: "bg-slate-100 text-slate-600" },
+};
+
+/** BR-07: the open change request (with its decision), the request form, and past requests. */
+async function ChangeRequests({
+  access,
+  branch: b,
+}: {
+  access: Access;
+  branch: { id: string; status: BranchStatus; name: string; address: string | null; phone: string | null; email: string | null };
+}) {
+  const { open, past } = await getBranchChangeRequests(b.id);
+  const decider = canDecideChanges(access);
+  const requester = canRequestChange(access, b);
+  if (!open && !requester && past.length === 0) return null;
+
+  return (
+    <section aria-labelledby="changes-heading" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <h2 id="changes-heading" className="flex items-center gap-2 font-semibold text-slate-900">
+        <FilePenLine aria-hidden className="h-4 w-4 text-sky-600" /> Change requests
+      </h2>
+      <p className="mt-0.5 text-sm text-slate-500">
+        The branch name and contact details are controlled by Main Center. Branches ask for changes here.
+      </p>
+
+      {open && (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+          <p className="text-sm font-medium text-slate-900">
+            Waiting for Main Center
+            <span className="font-normal text-slate-600">
+              {" "}· from {open.requestedByName ?? "a former user"}, {fmt(open.requestedAt)}
+            </span>
+          </p>
+          <Diff request={open} />
+          <p className="mt-3 text-sm text-slate-700">
+            <span className="text-slate-500">Reason:</span> {open.reason}
+          </p>
+          <div className="mt-4">
+            {decider ? (
+              <DecisionForm
+                group="change-decision"
+                submit={decideChangeAction.bind(null, open.id)}
+                actions={[
+                  { action: "approve", label: "Approve change", explain: "Applies the new details to the branch straight away.", reasonRequired: false },
+                  { action: "reject", label: "Reject change", explain: "Keeps the current details. The reason is shown to the branch.", reasonRequired: true },
+                ]}
+              />
+            ) : open.requestedBy === access.user.id ? (
+              <CancelChangeForm cancel={cancelChangeAction.bind(null, open.id)} />
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {!open && requester && (
+        <details className="mt-4 rounded-xl border border-slate-200">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-sky-800">Request a change</summary>
+          <div className="border-t border-slate-100 p-4">
+            <BranchForm
+              mode="change"
+              action={requestChangeAction.bind(null, b.id)}
+              values={{ name: b.name, address: b.address, phone: b.phone, email: b.email }}
+            />
+          </div>
+        </details>
+      )}
+
+      {past.length > 0 && (
+        <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+          {past.map((r) => (
+            <li key={r.id} className="py-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-800">
+                  {Object.keys(r.changes).map((f) => CHANGE_FIELD_LABEL[f as keyof typeof CHANGE_FIELD_LABEL]).join(", ")}
+                  <span className="text-slate-500"> · from {r.requestedByName ?? "a former user"}</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${REQUEST_STATUS[r.status].cls}`}>{REQUEST_STATUS[r.status].label}</span>
+                  <time dateTime={r.requestedAt.toISOString()} className="text-xs text-slate-500">{fmt(r.requestedAt)}</time>
+                </span>
+              </div>
+              {r.decisionReason && <p className="mt-1 text-xs text-slate-500">Decision: {r.decisionReason}{r.decidedByName ? ` (${r.decidedByName})` : ""}</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** Current → requested values, one row per changed field. */
+function Diff({ request }: { request: ChangeRequestView }) {
+  return (
+    <dl className="mt-3 space-y-2 text-sm">
+      {CHANGE_FIELDS.filter((f) => request.changes[f]).map((f) => {
+        const c = request.changes[f]!;
+        return (
+          <div key={f} className="grid gap-1 sm:grid-cols-[9rem_1fr]">
+            <dt className="text-slate-500">{CHANGE_FIELD_LABEL[f]}</dt>
+            <dd className="flex flex-wrap items-center gap-2">
+              <span className="text-slate-500 line-through decoration-slate-300">{c.from || "empty"}</span>
+              <ArrowRight aria-label="changes to" className="h-3.5 w-3.5 text-slate-400" />
+              <span className="font-medium text-slate-900">{c.to || "empty"}</span>
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
 
 function Item({ label, value }: { label: string; value: string | null }) {
   return (

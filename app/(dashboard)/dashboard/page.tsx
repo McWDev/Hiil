@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import {
   Activity,
   ArrowRight,
+  FilePenLine,
   Inbox,
   Building2,
   GraduationCap,
@@ -322,6 +323,10 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "branch.suspended": { label: "Branch suspended", icon: Building2, tone: "amber" },
   "branch.reactivated": { label: "Branch reactivated", icon: Building2, tone: "emerald" },
   "branch.archived": { label: "Branch archived", icon: Building2, tone: "slate" },
+  "branch.change_requested": { label: "Branch change requested", icon: FilePenLine, tone: "violet" },
+  "branch.change_approved": { label: "Branch change approved", icon: FilePenLine, tone: "emerald" },
+  "branch.change_rejected": { label: "Branch change rejected", icon: FilePenLine, tone: "slate" },
+  "branch.change_cancelled": { label: "Branch change cancelled", icon: FilePenLine, tone: "slate" },
 };
 
 function timeAgo(ageSeconds: number): string {
@@ -570,28 +575,36 @@ async function ApprovalQueue() {
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="queue-heading" className="font-semibold text-slate-900">Waiting for you</h2>
         {queue.total > queue.items.length && (
-          <Link href="/branches?status=PENDING_APPROVAL" className="text-sm font-medium text-sky-800 underline">
+          <Link href="/branches" className="text-sm font-medium text-sky-800 underline">
             All {queue.total}
           </Link>
         )}
       </div>
       {queue.items.length === 0 ? (
         <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
-          <Inbox aria-hidden className="h-4 w-4 text-slate-400" /> No branch requests to decide.
+          <Inbox aria-hidden className="h-4 w-4 text-slate-400" /> Nothing to decide right now.
         </p>
       ) : (
         <ul className="mt-3 space-y-1">
           {queue.items.map((q) => (
-            <li key={q.id}>
-              <Link href={`/branches/${q.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100">
-                  <Building2 aria-hidden className="h-4 w-4 text-sky-700" />
+            <li key={q.key}>
+              <Link href={q.href} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white">
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${q.kind === "change" ? "bg-violet-100" : "bg-sky-100"}`}>
+                  {q.kind === "change" ? (
+                    <FilePenLine aria-hidden className="h-4 w-4 text-violet-700" />
+                  ) : (
+                    <Building2 aria-hidden className="h-4 w-4 text-sky-700" />
+                  )}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-slate-900">{q.name}</span>
                   <span className="block truncate text-xs text-slate-500">
-                    {q.status === "APPROVED" ? "Approved · ready to activate" : "Needs a decision"}
-                    {q.submittedByName ? ` · from ${q.submittedByName}` : ""}
+                    {q.kind === "activation"
+                      ? "Approved · ready to activate"
+                      : q.kind === "change"
+                        ? `Change: ${q.fields?.join(", ")}`
+                        : "New branch · needs a decision"}
+                    {q.byName ? ` · from ${q.byName}` : ""}
                   </span>
                 </span>
                 <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-slate-400" />

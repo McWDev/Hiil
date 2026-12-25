@@ -82,11 +82,11 @@ export const SETTINGS: AppModule = {
   permissions: ["users.view", "roles.assign", "settings.manage"],
 };
 
-/** Roadmap phases 0–10 (11 total). Phases 0–2 done; phase 3 (Main Center and branches) is next. */
+/** Roadmap phases 0–10 (11 total). Phases 0–3 done; phase 4 (students and academics) is next. */
 export const ROADMAP = {
-  completedPhases: 3,
+  completedPhases: 4,
   totalPhases: 11,
-  currentPhase: 3,
-  currentLabel: "Main Center & branches",
-  currentDetail: "Branches and the central dashboard are live. Next: branch change requests.",
+  currentPhase: 4,
+  currentLabel: "Students & academics",
+  currentDetail: "Main Center and branches are complete. Next: students and academics.",
 };

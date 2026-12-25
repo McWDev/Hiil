@@ -61,6 +61,19 @@ warns Super Admins if the database no longer matches the catalogue.
 - Codes are never reused, and a branch can only be archived once its users,
   active enrollments and staff have been moved out.
 
+### Change requests (BR-07)
+
+A branch’s name and contact details are controlled by Main Center, which edits
+them directly. A Branch Admin of an active or suspended branch uses **Request a change**
+on the branch page instead and must give a reason.
+
+- One open request per branch; the requester can cancel it.
+- Main Center sees it under **Waiting for you** and as *Change requested* in the
+  branch list. Approving applies the change; rejecting needs a reason.
+- Approval is refused if those details were edited after the request was made,
+  so nobody overwrites a change they never saw. Archiving a branch closes its open request.
+- Every step is in the branch history.
+
 ### Central dashboard
 
 The dashboard shows every figure for the whole institution or only the viewer’s

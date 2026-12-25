@@ -131,7 +131,12 @@ async function BranchList({ searchParams }: { searchParams: PageProps<"/branches
                       <Link href={`/branches/${b.id}`} className="font-medium text-slate-900 hover:text-sky-800">{b.name}</Link>
                       <span className="block font-mono text-xs text-slate-500">{b.code}</span>
                     </td>
-                    <td className="px-5 py-3"><BranchStatusBadge status={b.status} /></td>
+                    <td className="px-5 py-3">
+                      <BranchStatusBadge status={b.status} />
+                      {b.pendingChange && (
+                        <span className="mt-1 block w-fit rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">Change requested</span>
+                      )}
+                    </td>
                     <td className="max-w-64 truncate px-5 py-3 text-slate-700">{b.address ?? "—"}</td>
                     <td className="px-5 py-3 text-slate-700">{fmtDate(b.requestedStartDate)}</td>
                     <td className="px-5 py-3 text-slate-600">

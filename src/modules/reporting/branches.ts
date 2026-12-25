@@ -15,6 +15,7 @@ import {
 import { institution } from "@/src/shared/config";
 import type { Permission } from "@/src/modules/identity/rbac/catalog";
 import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
+import { CHANGE_FIELD_LABEL, listPendingChanges } from "@/src/modules/branches/change-requests";
 
 /**
  * Central dashboard (BR-06): per-branch figures and the branch filter.
@@ -180,23 +181,27 @@ export async function getBranchBreakdown(access: Access, only: string | null = n
 }
 
 export type QueueItem = {
-  id: string;
-  code: string;
+  key: string;
+  kind: "new-branch" | "activation" | "change";
+  href: string;
   name: string;
-  status: "PENDING_APPROVAL" | "APPROVED";
-  submittedAt: Date;
-  submittedByName: string | null;
+  at: Date;
+  byName: string | null;
+  /** For change requests: which details would change. */
+  fields?: string[];
 };
 
-/** Branch requests waiting for a Main Center decision or activation; null if not an approver. */
+/**
+ * What waits for Main Center: branch requests to decide, approved branches to
+ * activate, and change requests (BR-07). Oldest first; null if not an approver.
+ */
 export async function getApprovalQueue(access: Access, limit = 6): Promise<{ total: number; items: QueueItem[] } | null> {
   if (!canEverywhere(access, "branches.approve")) return null;
   const waiting = inArray(branches.status, ["PENDING_APPROVAL", "APPROVED"]);
-  const [items, [count]] = await Promise.all([
+  const [rows, [count], changes] = await Promise.all([
     db
       .select({
         id: branches.id,
-        code: branches.code,
         name: branches.name,
         status: branches.status,
         submittedAt: branches.submittedAt,
@@ -207,6 +212,28 @@ export async function getApprovalQueue(access: Access, limit = 6): Promise<{ tot
       .orderBy(asc(branches.submittedAt))
       .limit(limit),
     db.select({ n: sql<number>`count(*)::int` }).from(branches).where(waiting),
+    listPendingChanges(access, limit),
   ]);
-  return { total: count?.n ?? 0, items: items as QueueItem[] };
+  const items: QueueItem[] = [
+    ...rows.map((r) => ({
+      key: `b-${r.id}`,
+      kind: r.status === "APPROVED" ? ("activation" as const) : ("new-branch" as const),
+      href: `/branches/${r.id}`,
+      name: r.name,
+      at: r.submittedAt,
+      byName: r.submittedByName,
+    })),
+    ...(changes?.items ?? []).map((c) => ({
+      key: `c-${c.id}`,
+      kind: "change" as const,
+      href: `/branches/${c.branchId}`,
+      name: c.branchName,
+      at: c.requestedAt,
+      byName: c.requestedByName,
+      fields: c.fields.map((f) => CHANGE_FIELD_LABEL[f].toLowerCase()),
+    })),
+  ]
+    .sort((x, y) => x.at.getTime() - y.at.getTime())
+    .slice(0, limit);
+  return { total: (count?.n ?? 0) + (changes?.total ?? 0), items };
 }

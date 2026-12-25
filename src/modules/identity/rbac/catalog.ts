@@ -21,6 +21,7 @@ export const PERMISSIONS = {
   "branches.create": "Create branches",
   "branches.approve": "Approve or reject branch requests",
   "branches.suspend": "Suspend or reactivate branches",
+  "branches.changes.request": "Request changes to branch details",
   // Students
   "students.view": "View student records",
   "students.create": "Register students",
@@ -132,6 +133,7 @@ export const ROLES: readonly RoleDefinition[] = [
     permissions: [
       "branches.view",
       "branches.create",
+      "branches.changes.request",
       "students.view",
       "students.create",
       "students.update",

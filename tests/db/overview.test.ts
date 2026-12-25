@@ -198,7 +198,7 @@ describe("central dashboard (BR-06)", () => {
 
   it("only Main Center approvers get the approvals queue", async () => {
     const q = await getApprovalQueue(acc.main, 500);
-    expect(q!.items.map((i) => i.id)).toContain(br.C);
+    expect(q!.items.map((i) => i.href)).toContain(`/branches/${br.C}`);
     expect(q!.total).toBeGreaterThanOrEqual(1);
     expect(await getApprovalQueue(acc.branch)).toBeNull();
   });

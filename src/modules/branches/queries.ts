@@ -4,6 +4,7 @@ import { db } from "@/src/shared/db/client";
 import {
   appUsers,
   auditLogs,
+  branchChangeRequests,
   branches,
   staff,
   studentEnrollments,
@@ -41,6 +42,8 @@ export type BranchListItem = {
   submittedAt: Date;
   submittedByName: string | null;
   people: number;
+  /** BR-07: an open change request waits for Main Center. */
+  pendingChange: boolean;
 };
 
 export async function listBranches(
@@ -59,7 +62,9 @@ export async function listBranches(
       requestedStartDate: branches.requestedStartDate,
       submittedAt: branches.submittedAt,
       submittedByName: sql<string | null>`(select full_name from ${appUsers} u where u.id = ${branches.submittedBy})`,
-      people: sql<number>`(select count(*)::int from ${userBranchScopes} s where s.branch_id = ${branches.id})`,
+      people: sql<number>`(select count(*)::int from ${userBranchScopes} s where s.branch_id = "branches"."id")`,
+      // Qualified by hand: Drizzle renders ${branches.id} as a bare "id", which a subquery would resolve to its own table.
+      pendingChange: sql<boolean>`exists (select 1 from ${branchChangeRequests} c where c.branch_id = "branches"."id" and c.status = 'PENDING')`,
     })
     .from(branches)
     .where(
@@ -70,8 +75,9 @@ export async function listBranches(
       ),
     )
     .orderBy(
-      // Waiting for a decision first, then by name.
-      sql`case ${branches.status} when 'PENDING_APPROVAL' then 0 when 'APPROVED' then 1 else 2 end`,
+      // Waiting for a decision first (new branches, activations, change requests), then by name.
+      sql`case when ${branches.status} = 'PENDING_APPROVAL' then 0 when ${branches.status} = 'APPROVED' then 1
+        when exists (select 1 from ${branchChangeRequests} c where c.branch_id = "branches"."id" and c.status = 'PENDING') then 2 else 3 end`,
       branches.name,
     )
     .limit(500);
