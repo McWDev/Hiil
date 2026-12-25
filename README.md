@@ -151,10 +151,14 @@ branches, depending on their role:
     never overlap, and a closed year is read-only.
   - Terms must fall inside their year, must not overlap, and can be removed only
     while nobody is enrolled in them.
-- **Programs**: Main Center defines programs (code and name) shared by every
-  branch. A program can be switched off so new classes can't use it.
+- **Courses**: Main Center adds every teaching course (code such as `MATH` or
+  `ENG-101`, name and an optional description). Courses are shared by every branch.
+  - A course can be marked *not offered*: it can't be added to more classes, but the
+    classes that already have it keep it.
+  - A course that no class uses can be removed; otherwise mark it not offered.
 - **Classes**: a branch's Academic Manager (or Main Center) adds classes to an
-  active branch for an open year, with an optional program and capacity.
+  active branch for an open year, with an optional capacity.
+  - On a class's page, the Academic Manager ticks the **courses taught** in that class.
   - Capacity can't drop below the number of students enrolled.
   - A class with enrollments can't be removed.
   - Branch Admins and teachers can view classes.

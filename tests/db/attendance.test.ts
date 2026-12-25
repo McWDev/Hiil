@@ -40,7 +40,7 @@ async function setup(n: number) {
   ids.years.push(y.yearId);
   const t = await createTerm(as.mca, y.yearId, { name: "Term 1", startsOn: d(off, "09-01"), endsOn: d(off, "12-20") });
   if (!t.ok) throw new Error(JSON.stringify(t));
-  const c = await createClassSection(as.amA, { branchId: br.A, academicYearId: y.yearId, name: `Class ${uid()}`, programId: "", capacity: "" });
+  const c = await createClassSection(as.amA, { branchId: br.A, academicYearId: y.yearId, name: `Class ${uid()}`, capacity: "" });
   if (!c.ok) throw new Error(JSON.stringify(c));
   const kids: string[] = [];
   for (let i = 0; i < n; i++) {

@@ -6,13 +6,15 @@ import {
   changeYearStatus,
   createAcademicYear,
   createClassSection,
-  createProgram,
+  createCourse,
   createTerm,
   deleteClassSection,
+  deleteCourse,
+  setClassCourses,
   deleteTerm,
   updateAcademicYear,
   updateClassSection,
-  updateProgram,
+  updateCourse,
   updateTerm,
   type AcademicResult,
 } from "@/src/modules/academics/commands";
@@ -29,7 +31,7 @@ import type { ActionState } from "@/src/shared/ui/action-form";
 
 const str = (fd: FormData, key: string, max = 200) => String(fd.get(key) ?? "").slice(0, max);
 const range = (fd: FormData) => ({ name: str(fd, "name"), startsOn: str(fd, "startsOn", 10), endsOn: str(fd, "endsOn", 10) });
-const cls = (fd: FormData) => ({ name: str(fd, "name"), programId: str(fd, "programId", 40), capacity: str(fd, "capacity", 6) });
+const cls = (fd: FormData) => ({ name: str(fd, "name"), capacity: str(fd, "capacity", 6) });
 
 /** Runs a use case and turns its result into form state, refreshing the academic pages on success. */
 async function run(fn: () => Promise<AcademicResult>, message: string): Promise<ActionState> {
@@ -64,13 +66,25 @@ export async function deleteTermAction(termId: string) {
   const a = await requireAccess();
   return run(() => deleteTerm(a, termId), "Term removed.");
 }
-export async function createProgramAction(_p: ActionState, fd: FormData) {
+export async function createCourseAction(_p: ActionState, fd: FormData) {
   const a = await requireAccess();
-  return run(() => createProgram(a, { code: str(fd, "code", 40), name: str(fd, "name") }), "Program added.");
+  return run(() => createCourse(a, { code: str(fd, "code", 40), name: str(fd, "name"), description: str(fd, "description", 600) }), "Course added.");
 }
-export async function updateProgramAction(id: string, _p: ActionState, fd: FormData) {
+export async function updateCourseAction(id: string, _p: ActionState, fd: FormData) {
   const a = await requireAccess();
-  return run(() => updateProgram(a, id, { name: str(fd, "name"), isActive: fd.get("isActive") === "on" }), "Program saved.");
+  return run(
+    () => updateCourse(a, id, { name: str(fd, "name"), description: str(fd, "description", 600), isActive: fd.get("isActive") === "on" }),
+    "Course saved.",
+  );
+}
+export async function deleteCourseAction(id: string) {
+  const a = await requireAccess();
+  return run(() => deleteCourse(a, id), "Course removed.");
+}
+export async function setClassCoursesAction(classId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  const ids = fd.getAll("courseId").map((v) => String(v).slice(0, 40));
+  return run(() => setClassCourses(a, classId, ids), "Class courses saved.");
 }
 export async function createClassAction(_p: ActionState, fd: FormData) {
   const a = await requireAccess();

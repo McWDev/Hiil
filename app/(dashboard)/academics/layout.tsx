@@ -4,7 +4,7 @@ import { SectionTabs, SectionTabsStatic, type Tab } from "@/src/shared/ui/sectio
 
 const TABS: Tab[] = [
   { href: "/academics", label: "Calendar", exact: true },
-  { href: "/academics/programs", label: "Programs" },
+  { href: "/academics/courses", label: "Courses" },
   { href: "/academics/classes", label: "Classes" },
 ];
 
@@ -18,7 +18,7 @@ export default function AcademicsLayout({ children }: LayoutProps<"/academics">)
         </span>
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Academics</h1>
-          <p className="text-sm text-slate-600">Academic years, terms, programs and classes.</p>
+          <p className="text-sm text-slate-600">Academic years, terms, courses and classes.</p>
         </div>
       </div>
       <Suspense fallback={<SectionTabsStatic tabs={TABS} label="Academics" />}>

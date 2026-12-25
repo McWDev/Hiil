@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Info, Search, Users } from "lucide-react";
+import { ArrowLeft, BookMarked, Info, Search, Users } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
 import { getClassDetail, listEnrollableStudents } from "@/src/modules/academics/enrollments";
+import { getClassCourses, listCourses } from "@/src/modules/academics/queries";
 import { YEAR_STATUS_LABEL } from "@/src/modules/academics/rules";
 import { ActionForm } from "@/src/shared/ui/action-form";
-import { inputClass } from "@/src/shared/ui/form";
-import { enrollClassAction } from "../../actions";
+import { inputClass, secondaryButton } from "@/src/shared/ui/form";
+import { enrollClassAction, setClassCoursesAction } from "../../actions";
 import { Field, Select, fmtDay, fmtRange } from "../../_components/fields";
 
 export const metadata: Metadata = { title: "Class · HAMS" };
@@ -40,7 +41,14 @@ async function ClassView({
   const c = await getClassDetail(access, id);
   if (!c) notFound();
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
-  const candidates = c.canManage ? await listEnrollableStudents(c.branch.id, q) : [];
+  const [candidates, taught, catalog] = await Promise.all([
+    c.canManage ? listEnrollableStudents(c.branch.id, q) : Promise.resolve([]),
+    getClassCourses(c.id),
+    c.canManage ? listCourses() : Promise.resolve([]),
+  ]);
+  const taughtIds = new Set(taught.map((t) => t.id));
+  // Offered courses, plus any no-longer-offered course the class already has.
+  const choices = catalog.filter((k) => k.isActive || taughtIds.has(k.id));
   // Request-time render (after reading the session), so the clock may be read here.
   const today = new Date().toISOString().slice(0, 10);
   const openTerms = c.terms.filter((t) => t.endsOn >= today);
@@ -60,7 +68,6 @@ async function ClassView({
               <h1 className="text-xl font-semibold text-slate-900">{c.name}</h1>
               <p className="text-sm text-slate-500">
                 {c.branch.name} <span className="font-mono text-xs">{c.branch.code}</span> · {c.year.name} ({YEAR_STATUS_LABEL[c.year.status]})
-                {c.program && ` · ${c.program.name}`}
               </p>
             </div>
           </div>
@@ -84,6 +91,49 @@ async function ClassView({
             <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
             {c.year.name} is closed, so this class is read-only.
           </p>
+        )}
+      </section>
+
+      <section aria-labelledby="courses-heading" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="courses-heading" className="flex items-center gap-2 font-semibold text-slate-900">
+            <BookMarked aria-hidden className="h-4 w-4 text-violet-700" /> Courses taught
+          </h2>
+          <p className="text-xs text-slate-500">{taught.length} course{taught.length === 1 ? "" : "s"}</p>
+        </div>
+        {c.canManage ? (
+          choices.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-600">
+              No courses are offered yet. Main Center adds them on the <Link href="/academics/courses" className="text-sky-800 underline-offset-2 hover:underline">Courses</Link> tab.
+            </p>
+          ) : (
+            <ActionForm action={setClassCoursesAction.bind(null, c.id)} submitLabel="Save courses" buttonClass={`${secondaryButton} px-3 py-2`} className="mt-3 space-y-4">
+              <fieldset>
+                <legend className="sr-only">Courses taught in {c.name}</legend>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {choices.map((k) => (
+                    <label key={k.id} className="flex items-start gap-2.5 rounded-xl px-3 py-2 text-sm ring-1 ring-slate-200 hover:bg-sky-50/60 has-checked:bg-violet-50/60 has-checked:ring-violet-200">
+                      <input type="checkbox" name="courseId" value={k.id} defaultChecked={taughtIds.has(k.id)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-violet-700" />
+                      <span>
+                        <span className="font-mono text-xs text-slate-500">{k.code}</span> <span className="text-slate-900">{k.name}</span>
+                        {!k.isActive && <span className="block text-xs text-slate-500">No longer offered: untick to remove</span>}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </ActionForm>
+          )
+        ) : taught.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-600">No courses chosen for this class yet.</p>
+        ) : (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {taught.map((k) => (
+              <li key={k.id} className="rounded-full bg-violet-50 px-3 py-1 text-sm text-violet-900 ring-1 ring-violet-200">
+                <span className="font-mono text-xs">{k.code}</span> {k.name}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

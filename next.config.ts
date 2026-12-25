@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
     // Student photos are up to 2 MB (checked again in the action); leave room for the other fields.
     serverActions: { bodySizeLimit: "3mb" },
   },
+  async redirects() {
+    // The Programs tab became Courses.
+    return [{ source: "/academics/programs", destination: "/academics/courses", permanent: false }];
+  },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders(isDev) }];
   },

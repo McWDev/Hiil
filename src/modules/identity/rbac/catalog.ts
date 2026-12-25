@@ -32,7 +32,7 @@ export const PERMISSIONS = {
   "transfers.approve": "Approve transfer requests",
   "transfers.reject": "Reject transfer requests",
   // Academics
-  "academics.view": "View academic setup (years, terms, programs, classes)",
+  "academics.view": "View academic setup (years, terms, courses, classes)",
   "academics.manage": "Manage academic setup and enrollments",
   // Attendance
   "attendance.record": "Record attendance",
@@ -107,7 +107,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "branches.create",
       "branches.approve",
       "branches.suspend",
-      "academics.manage", // the institution calendar and programs are central (classes too, where needed)
+      "academics.manage", // the institution calendar and courses are central (classes too, where needed)
       "transfers.approve",
       "transfers.reject",
       "attendance.report",

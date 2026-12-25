@@ -27,7 +27,7 @@ export const YEAR_ACTIONS: Record<YearAction, { from: AcademicYearStatus; to: Ac
   },
 };
 
-/** The institution calendar (years, terms) and programs are Main Center's to manage. */
+/** The institution calendar (years, terms) and the course list are Main Center's to manage. */
 export const canManageCalendar = (access: Access) => canEverywhere(access, "academics.manage");
 
 /** Classes are managed per branch, and only while the branch is active. */
@@ -41,5 +41,5 @@ export const rangesOverlap = (a: DayRange, b: DayRange) => a.startsOn <= b.endsO
 
 export const rangeWithin = (inner: DayRange, outer: DayRange) => inner.startsOn >= outer.startsOn && inner.endsOn <= outer.endsOn;
 
-/** Program codes: 2–40 capitals, digits and dashes, e.g. "SEC" or "PRI-1". */
-export const PROGRAM_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{0,38}[A-Z0-9]$/;
+/** Course codes: 2–40 capitals, digits and dashes, e.g. "MATH" or "ENG-101". */
+export const COURSE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{0,38}[A-Z0-9]$/;

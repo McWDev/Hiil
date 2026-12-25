@@ -388,11 +388,17 @@ export const terms = pgTable(
   ],
 );
 
-export const programs = pgTable("programs", {
+/**
+ * Teaching courses (subjects) offered by the institution, defined by Main Center
+ * and shared by every branch. Each class lists the courses taught in it.
+ */
+export const courses = pgTable("courses", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: varchar("code", { length: 40 }).notNull().unique(),
   name: varchar("name", { length: 160 }).notNull(),
+  description: varchar("description", { length: 500 }),
   isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const classSections = pgTable(
@@ -402,7 +408,6 @@ export const classSections = pgTable(
     branchId: uuid("branch_id")
       .notNull()
       .references(() => branches.id),
-    programId: uuid("program_id").references(() => programs.id),
     academicYearId: uuid("academic_year_id")
       .notNull()
       .references(() => academicYears.id),
@@ -413,6 +418,22 @@ export const classSections = pgTable(
     uniqueIndex("class_sections_branch_year_name_unique").on(t.branchId, t.academicYearId, t.name),
     check("class_sections_capacity_check", sql`${t.capacity} IS NULL OR ${t.capacity} > 0`),
   ],
+);
+
+/** The courses taught in a class. */
+export const classCourses = pgTable(
+  "class_courses",
+  {
+    classSectionId: uuid("class_section_id")
+      .notNull()
+      .references(() => classSections.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "restrict" }),
+    addedBy: uuid("added_by").references(() => appUsers.id),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.classSectionId, t.courseId] }), index("idx_class_courses_course").on(t.courseId)],
 );
 
 export const enrollmentStatuses = ["ACTIVE", "COMPLETED", "CANCELLED", "TRANSFERRED"] as const;

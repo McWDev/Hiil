@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Info, School } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
-import { listAcademicYears, listClassBranches, listClassSections, listPrograms } from "@/src/modules/academics/queries";
+import { listAcademicYears, listClassBranches, listClassSections } from "@/src/modules/academics/queries";
 import { canManageClasses } from "@/src/modules/academics/rules";
 import { ActionForm } from "@/src/shared/ui/action-form";
 import { inputClass, secondaryButton } from "@/src/shared/ui/form";
@@ -12,7 +12,7 @@ import { Field, Select } from "../_components/fields";
 
 export const metadata: Metadata = { title: "Classes · HAMS" };
 
-const CLASS_LABELS = { name: "Class name", programId: "Program", capacity: "Capacity", branchId: "Branch", academicYearId: "Academic year" };
+const CLASS_LABELS = { name: "Class name", capacity: "Capacity", branchId: "Branch", academicYearId: "Academic year" };
 const smallButton = `${secondaryButton} px-3 py-2`;
 
 export default function ClassesPage({ searchParams }: PageProps<"/academics/classes">) {
@@ -28,7 +28,7 @@ const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "
 async function Classes({ searchParams }: { searchParams: PageProps<"/academics/classes">["searchParams"] }) {
   const access = await requirePermission("academics.view");
   const sp = await searchParams;
-  const [branchList, years, programs] = await Promise.all([listClassBranches(access), listAcademicYears(), listPrograms()]);
+  const [branchList, years] = await Promise.all([listClassBranches(access), listAcademicYears()]);
   const branchId = branchList.some((b) => b.id === one(sp.branch)) ? one(sp.branch) : undefined;
   const defaultYear = years.find((y) => y.status === "ACTIVE") ?? years.find((y) => y.status === "PLANNED");
   const yearId = one(sp.year) === "all" ? undefined : years.some((y) => y.id === one(sp.year)) ? one(sp.year) : defaultYear?.id;
@@ -36,8 +36,6 @@ async function Classes({ searchParams }: { searchParams: PageProps<"/academics/c
 
   const manageable = branchList.filter((b) => canManageClasses(access, b));
   const openYears = years.filter((y) => y.status !== "CLOSED");
-  const activePrograms = programs.filter((p) => p.isActive);
-  const programOptions = activePrograms.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }));
   const showBranch = branchList.length > 1;
 
   return (
@@ -54,7 +52,6 @@ async function Classes({ searchParams }: { searchParams: PageProps<"/academics/c
             )}
             <Select id="class-new-year" label="Academic year" name="academicYearId" required defaultValue={defaultYear?.status !== "CLOSED" ? defaultYear?.id : undefined}
               options={openYears.map((y) => ({ value: y.id, label: y.name }))} />
-            <Select id="class-new-program" label="Program" name="programId" placeholder="No program" options={programOptions} />
             <Field id="class-new-name" label="Class name" name="name" required maxLength={120} placeholder="e.g. Grade 7 A" className="min-w-44 flex-1" />
             <Field id="class-new-capacity" label="Capacity" name="capacity" type="number" min={1} max={1000} placeholder="Optional" className="w-28" />
           </ActionForm>
@@ -104,9 +101,8 @@ async function Classes({ searchParams }: { searchParams: PageProps<"/academics/c
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span>
                     <Link href={`/academics/classes/${c.id}`} className="font-medium text-sky-800 hover:underline">{c.name}</Link>
-                    {c.programCode && <span className="ml-2 text-slate-500">{c.programName}</span>}
                     <span className="block text-xs text-slate-500">
-                      {showBranch && `${c.branchName} · `}{c.yearName}
+                      {showBranch && `${c.branchName} · `}{c.yearName} · {c.courses === 0 ? "no courses yet" : `${c.courses} course${c.courses === 1 ? "" : "s"}`}
                     </span>
                   </span>
                   <span className="text-slate-600 tabular-nums">
@@ -119,13 +115,6 @@ async function Classes({ searchParams }: { searchParams: PageProps<"/academics/c
                     <div className="mt-2 space-y-3">
                       <ActionForm action={updateClassAction.bind(null, c.id)} submitLabel="Save class" labels={CLASS_LABELS} buttonClass={smallButton} inline>
                         <Field id={`class-${c.id}-name`} label="Class name" name="name" required maxLength={120} defaultValue={c.name} className="min-w-44 flex-1" />
-                        <Select id={`class-${c.id}-program`} label="Program" name="programId" placeholder="No program" defaultValue={c.programId}
-                          options={[
-                            ...programOptions,
-                            ...(c.programId && !activePrograms.some((p) => p.id === c.programId)
-                              ? [{ value: c.programId, label: `${c.programCode} · ${c.programName} (not offered)` }]
-                              : []),
-                          ]} />
                         <Field id={`class-${c.id}-capacity`} label="Capacity" name="capacity" type="number" min={1} max={1000} defaultValue={c.capacity ?? ""} className="w-28" />
                       </ActionForm>
                       {c.enrolled === 0 && (

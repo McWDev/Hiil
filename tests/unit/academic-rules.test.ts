@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROLE_BY_CODE } from "@/src/modules/identity/rbac/catalog";
 import { buildAccess, type AccessUser, type GrantRow } from "@/src/modules/identity/rbac/policy";
 import {
-  PROGRAM_CODE_PATTERN,
+  COURSE_CODE_PATTERN,
   canManageCalendar,
   canManageClasses,
   rangeWithin,
@@ -51,7 +51,7 @@ describe("who manages academics", () => {
   });
 });
 
-describe("program codes", () => {
-  it.each(["SEC", "PRI-1", "A1"])("accepts %s", (c) => expect(PROGRAM_CODE_PATTERN.test(c)).toBe(true));
-  it.each(["s", "sec", "-SEC", "SEC-", "SE C"])("rejects %s", (c) => expect(PROGRAM_CODE_PATTERN.test(c)).toBe(false));
+describe("course codes", () => {
+  it.each(["MATH", "ENG-101", "A1"])("accepts %s", (c) => expect(COURSE_CODE_PATTERN.test(c)).toBe(true));
+  it.each(["m", "math", "-MATH", "MATH-", "MA TH"])("rejects %s", (c) => expect(COURSE_CODE_PATTERN.test(c)).toBe(false));
 });

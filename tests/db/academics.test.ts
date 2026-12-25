@@ -1,28 +1,30 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray, or } from "drizzle-orm";
 import { db } from "@/src/shared/db/client";
-import { academicYears, auditLogs, branches, classSections, programs, students, studentEnrollments, terms } from "@/src/shared/db/schema";
+import { academicYears, auditLogs, branches, classCourses, classSections, courses, students, studentEnrollments, terms } from "@/src/shared/db/schema";
 import { loadAccess } from "@/src/modules/identity/rbac/access";
 import type { Access } from "@/src/modules/identity/rbac/policy";
 import {
   changeYearStatus,
   createAcademicYear,
   createClassSection,
-  createProgram,
+  createCourse,
   createTerm,
   deleteClassSection,
+  deleteCourse,
+  setClassCourses,
   deleteTerm,
   updateAcademicYear,
   updateClassSection,
-  updateProgram,
+  updateCourse,
   updateTerm,
 } from "@/src/modules/academics/commands";
-import { listAcademicYears, listClassSections } from "@/src/modules/academics/queries";
+import { getClassCourses, listAcademicYears, listClassSections, listCourses } from "@/src/modules/academics/queries";
 import { uid, userFixtures } from "../support/db-fixtures";
 
 const fx = userFixtures();
 const as: Record<"mca" | "amA" | "amB" | "baA", Access> = {} as never;
-const ids = { years: [] as string[], programs: [] as string[], branches: [] as string[], classes: [] as string[], students: [] as string[] };
+const ids = { years: [] as string[], courses: [] as string[], branches: [] as string[], classes: [] as string[], students: [] as string[] };
 const br = { A: "", B: "", S: "" };
 // Far-future years so tests never overlap real calendar data in a shared database.
 const base = 2200 + Math.floor(Math.random() * 700);
@@ -37,14 +39,14 @@ async function year(offset: number) {
   ids.years.push(r.yearId);
   return r.yearId;
 }
-async function program() {
-  const r = await createProgram(as.mca, { code: `ZZT-${uid().toUpperCase()}`, name: "Test program" });
+async function course(name = "Test course") {
+  const r = await createCourse(as.mca, { code: `ZZT-${uid().toUpperCase()}`, name, description: "" });
   if (!r.ok) throw new Error(JSON.stringify(r));
-  ids.programs.push(r.programId);
-  return r.programId;
+  ids.courses.push(r.courseId);
+  return r.courseId;
 }
-async function addClass(actor: Access, branchId: string, academicYearId: string, over: Partial<{ name: string; programId: string; capacity: string }> = {}) {
-  const r = await createClassSection(actor, { branchId, academicYearId, name: `Class ${uid()}`, programId: "", capacity: "", ...over });
+async function addClass(actor: Access, branchId: string, academicYearId: string, over: Partial<{ name: string; capacity: string }> = {}) {
+  const r = await createClassSection(actor, { branchId, academicYearId, name: `Class ${uid()}`, capacity: "", ...over });
   if (r.ok) ids.classes.push(r.classId);
   return r;
 }
@@ -76,7 +78,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  const entityIds = [...ids.years, ...ids.programs, ...ids.classes];
+  const entityIds = [...ids.years, ...ids.courses, ...ids.classes];
   if (ids.students.length) {
     await db.delete(studentEnrollments).where(inArray(studentEnrollments.studentId, ids.students));
     await db.delete(students).where(inArray(students.id, ids.students));
@@ -89,7 +91,7 @@ afterAll(async () => {
     await db.delete(terms).where(inArray(terms.academicYearId, ids.years));
     await db.delete(academicYears).where(inArray(academicYears.id, ids.years));
   }
-  if (ids.programs.length) await db.delete(programs).where(inArray(programs.id, ids.programs));
+  if (ids.courses.length) await db.delete(courses).where(inArray(courses.id, ids.courses));
   await fx.cleanup();
   await db.delete(branches).where(inArray(branches.id, ids.branches));
 });
@@ -151,27 +153,70 @@ describe("terms", () => {
   });
 });
 
-describe("programs", () => {
-  it("unique codes; can be switched off", async () => {
+describe("courses", () => {
+  it("Main Center adds courses with unique codes; they can be switched off or removed while unused", async () => {
     const code = `ZZT-${uid().toUpperCase()}`;
-    const r = await createProgram(as.mca, { code: code.toLowerCase(), name: "Primary" });
+    const r = await createCourse(as.mca, { code: code.toLowerCase(), name: "Mathematics", description: "Algebra and geometry" });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    ids.programs.push(r.programId);
-    expect((await createProgram(as.mca, { code, name: "Again" })).ok).toBe(false);
-    expect((await createProgram(as.amA, { code: `ZZT-${uid().toUpperCase()}`, name: "No" })).ok).toBe(false);
-    expect((await updateProgram(as.mca, r.programId, { name: "Primary school", isActive: false })).ok).toBe(true);
-    const y = await year(40);
-    const c = await addClass(as.amA, br.A, y, { programId: r.programId });
-    expect(!c.ok && c.fieldErrors?.programId?.[0]).toContain("no longer offered");
+    ids.courses.push(r.courseId);
+    expect(await createCourse(as.mca, { code, name: "Again", description: "" })).toMatchObject({ ok: false, fieldErrors: { code: [expect.stringContaining("already exists")] } });
+    expect((await createCourse(as.amA, { code: `ZZT-${uid().toUpperCase()}`, name: "No", description: "" })).ok).toBe(false);
+    expect((await createCourse(as.mca, { code: "BAD CODE", name: "No", description: "" })).ok).toBe(false);
+
+    const listed = (await listCourses()).find((c) => c.id === r.courseId);
+    expect(listed).toMatchObject({ code, name: "Mathematics", description: "Algebra and geometry", isActive: true, classes: 0 });
+
+    expect((await updateCourse(as.amA, r.courseId, { name: "Maths", description: "", isActive: false })).ok).toBe(false);
+    expect((await updateCourse(as.mca, r.courseId, { name: "Maths", description: "", isActive: false })).ok).toBe(true);
+    expect((await listCourses({ activeOnly: true })).some((c) => c.id === r.courseId)).toBe(false);
+    expect((await listCourses()).find((c) => c.id === r.courseId)).toMatchObject({ name: "Maths", description: null, isActive: false });
+
+    const spare = await course();
+    expect((await deleteCourse(as.amA, spare)).ok).toBe(false);
+    expect((await deleteCourse(as.mca, spare)).ok).toBe(true);
+    const audits = await db.select().from(auditLogs).where(eq(auditLogs.entityId, spare));
+    expect(audits.map((x) => x.action).sort()).toEqual(["course.created", "course.deleted"]);
+  });
+
+  it("a class's Academic Manager chooses the courses taught in it", async () => {
+    const y = await year(45);
+    const c = await addClass(as.amA, br.A, y);
+    if (!c.ok) throw new Error("setup");
+    const math = await course("Maths");
+    const eng = await course("English");
+    const old = await course("Latin");
+    await updateCourse(as.mca, old, { name: "Latin", description: "", isActive: false });
+
+    expect(await setClassCourses(as.amB, c.classId, [math])).toMatchObject({ ok: false });
+    expect(await setClassCourses(as.baA, c.classId, [math])).toMatchObject({ ok: false });
+    expect(await setClassCourses(as.amA, c.classId, [math, old])).toMatchObject({ ok: false, error: expect.stringContaining("no longer offered") });
+
+    expect(await setClassCourses(as.amA, c.classId, [math, eng, math])).toMatchObject({ ok: true, added: 2, removed: 0 });
+    expect((await getClassCourses(c.classId)).map((k) => k.id).sort()).toEqual([math, eng].sort());
+    expect((await listClassSections(as.amA, { yearId: y })).find((r) => r.id === c.classId)?.courses).toBe(2);
+    expect((await listCourses()).find((k) => k.id === math)?.classes).toBe(1);
+
+    // A course taught in a class can't be deleted, only switched off; it may stay on the class.
+    expect(await deleteCourse(as.mca, math)).toMatchObject({ ok: false, error: expect.stringContaining("taught in 1 class") });
+    await updateCourse(as.mca, math, { name: "Maths", description: "", isActive: false });
+    expect(await setClassCourses(as.amA, c.classId, [math])).toMatchObject({ ok: true, added: 0, removed: 1 });
+    expect((await getClassCourses(c.classId)).map((k) => k.id)).toEqual([math]);
+    expect(await setClassCourses(as.amA, c.classId, [math])).toMatchObject({ ok: true, added: 0, removed: 0 });
+
+    const audits = await db.select().from(auditLogs).where(eq(auditLogs.entityId, c.classId));
+    expect(audits.filter((a) => a.action === "class.courses_changed")).toHaveLength(2);
+
+    // Removing the class removes its course list too.
+    expect((await deleteClassSection(as.amA, c.classId)).ok).toBe(true);
+    expect(await db.select().from(classCourses).where(eq(classCourses.classSectionId, c.classId))).toHaveLength(0);
   });
 });
 
 describe("classes", () => {
   it("the branch's Academic Manager adds classes in their active branches only", async () => {
     const y = await year(50);
-    const p = await program();
-    const ok = await addClass(as.amA, br.A, y, { name: "Grade 7 A", programId: p, capacity: "30" });
+    const ok = await addClass(as.amA, br.A, y, { name: "Grade 7 A", capacity: "30" });
     expect(ok.ok).toBe(true);
     expect((await addClass(as.amA, br.A, y, { name: "Grade 7 A" })).ok).toBe(false); // duplicate name
     expect((await addClass(as.amA, br.B, y)).ok).toBe(false); // not their branch
@@ -181,7 +226,7 @@ describe("classes", () => {
 
     const mine = await listClassSections(as.amA, { yearId: y });
     expect(mine.every((c) => c.branchId === br.A || c.branchId === br.S)).toBe(true);
-    expect(mine.find((c) => c.name === "Grade 7 A")).toMatchObject({ canManage: true, capacity: 30, programId: p });
+    expect(mine.find((c) => c.name === "Grade 7 A")).toMatchObject({ canManage: true, capacity: 30, courses: 0 });
     expect((await listClassSections(as.baA, { yearId: y })).every((c) => !c.canManage)).toBe(true);
     expect((await listClassSections(as.mca, { yearId: y })).length).toBeGreaterThanOrEqual(2);
   });
@@ -200,9 +245,9 @@ describe("classes", () => {
       ids.students.push(s!.id);
       await db.insert(studentEnrollments).values({ studentId: s!.id, branchId: br.A, classSectionId: c.classId, termId: t.termId, startsOn: `${base + 60}-09-01` });
     }
-    const shrink = await updateClassSection(as.amA, c.classId, { name: "Shrunk", programId: "", capacity: "1" });
+    const shrink = await updateClassSection(as.amA, c.classId, { name: "Shrunk", capacity: "1" });
     expect(!shrink.ok && shrink.fieldErrors?.capacity?.[0]).toContain("2 students");
-    expect((await updateClassSection(as.amA, c.classId, { name: "Renamed", programId: "", capacity: "2" })).ok).toBe(true);
+    expect((await updateClassSection(as.amA, c.classId, { name: "Renamed", capacity: "2" })).ok).toBe(true);
     expect(await deleteClassSection(as.amA, c.classId)).toMatchObject({ ok: false, error: expect.stringContaining("cannot be removed") });
     expect((await deleteTerm(as.mca, t.termId)).ok).toBe(false); // term has enrollments
 

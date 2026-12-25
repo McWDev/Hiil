@@ -4,8 +4,9 @@ import { db } from "@/src/shared/db/client";
 import {
   academicYears,
   branches,
+  classCourses,
   classSections,
-  programs,
+  courses,
   studentEnrollments,
   terms,
   type AcademicYearStatus,
@@ -15,7 +16,7 @@ import { scopeFor, type Access } from "@/src/modules/identity/rbac/policy";
 import { canManageClasses } from "./rules";
 
 /**
- * Read side of academic setup. The calendar and programs are institution-wide
+ * Read side of academic setup. The calendar and courses are institution-wide
  * (anyone with academics.view sees them); classes are scoped to branches.
  */
 
@@ -59,21 +60,32 @@ export async function listAcademicYears(): Promise<YearRow[]> {
   }));
 }
 
-export type ProgramRow = { id: string; code: string; name: string; isActive: boolean; classes: number };
+export type CourseRow = { id: string; code: string; name: string; description: string | null; isActive: boolean; classes: number };
 
-export async function listPrograms(opts: { activeOnly?: boolean } = {}): Promise<ProgramRow[]> {
+export async function listCourses(opts: { activeOnly?: boolean } = {}): Promise<CourseRow[]> {
   return db
     .select({
-      id: programs.id,
-      code: programs.code,
-      name: programs.name,
-      isActive: programs.isActive,
-      classes: sql<number>`(select count(*)::int from ${classSections} c where c.program_id = "programs"."id")`,
+      id: courses.id,
+      code: courses.code,
+      name: courses.name,
+      description: courses.description,
+      isActive: courses.isActive,
+      classes: sql<number>`(select count(*)::int from ${classCourses} cc where cc.course_id = "courses"."id")`,
     })
-    .from(programs)
-    .where(opts.activeOnly ? eq(programs.isActive, true) : undefined)
-    .orderBy(asc(programs.code))
-    .limit(500);
+    .from(courses)
+    .where(opts.activeOnly ? eq(courses.isActive, true) : undefined)
+    .orderBy(asc(courses.code))
+    .limit(1000);
+}
+
+/** The courses taught in one class, by code. */
+export async function getClassCourses(classId: string) {
+  return db
+    .select({ id: courses.id, code: courses.code, name: courses.name, isActive: courses.isActive })
+    .from(classCourses)
+    .innerJoin(courses, eq(courses.id, classCourses.courseId))
+    .where(eq(classCourses.classSectionId, classId))
+    .orderBy(asc(courses.code));
 }
 
 export type ClassBranch = { id: string; code: string; name: string; status: BranchStatus };
@@ -101,9 +113,7 @@ export type ClassRow = {
   yearId: string;
   yearName: string;
   yearStatus: AcademicYearStatus;
-  programId: string | null;
-  programCode: string | null;
-  programName: string | null;
+  courses: number;
   enrolled: number;
   /** The viewer may edit or remove it (active branch, open year, academics.manage there). */
   canManage: boolean;
@@ -128,15 +138,12 @@ export async function listClassSections(
       yearId: academicYears.id,
       yearName: academicYears.name,
       yearStatus: academicYears.status,
-      programId: programs.id,
-      programCode: programs.code,
-      programName: programs.name,
+      courses: sql<number>`(select count(*)::int from ${classCourses} cc where cc.class_section_id = "class_sections"."id")`,
       enrolled: sql<number>`(select count(*)::int from ${studentEnrollments} e where e.class_section_id = "class_sections"."id" and e.status = 'ACTIVE')`,
     })
     .from(classSections)
     .innerJoin(branches, eq(branches.id, classSections.branchId))
     .innerJoin(academicYears, eq(academicYears.id, classSections.academicYearId))
-    .leftJoin(programs, eq(programs.id, classSections.programId))
     .where(
       and(
         scope === "all" ? undefined : inArray(classSections.branchId, [...scope]),

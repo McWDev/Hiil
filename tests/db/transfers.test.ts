@@ -147,8 +147,8 @@ describe("requesting", () => {
 
 describe("deciding", () => {
   it("branches cannot decide; approval moves the student with their history", async () => {
-    const cA = await createClassSection(as.amA, { branchId: br.A, academicYearId: year.id, name: `A ${uid()}`, programId: "", capacity: "" });
-    const cB = await createClassSection(as.amB, { branchId: br.B, academicYearId: year.id, name: `B ${uid()}`, programId: "", capacity: "" });
+    const cA = await createClassSection(as.amA, { branchId: br.A, academicYearId: year.id, name: `A ${uid()}`, capacity: "" });
+    const cB = await createClassSection(as.amB, { branchId: br.B, academicYearId: year.id, name: `B ${uid()}`, capacity: "" });
     if (!cA.ok || !cB.ok) throw new Error("setup");
     const s = await student(br.A);
     expect((await enrollStudents(as.amA, { classId: cA.classId, termId: year.term, studentIds: [s] })).ok).toBe(true);

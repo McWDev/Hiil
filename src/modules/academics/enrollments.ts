@@ -7,7 +7,6 @@ import {
   appUsers,
   branches,
   classSections,
-  programs,
   studentEnrollments,
   students,
   terms,
@@ -317,7 +316,6 @@ export type ClassDetail = {
   capacity: number | null;
   branch: { id: string; name: string; code: string; status: BranchStatus };
   year: { id: string; name: string; status: AcademicYearStatus };
-  program: { code: string; name: string } | null;
   terms: { id: string; name: string; startsOn: string; endsOn: string }[];
   roster: RosterRow[];
   pastCount: number;
@@ -331,13 +329,10 @@ export async function getClassDetail(access: Access, classId: string): Promise<C
       cls: classSections,
       branch: { id: branches.id, name: branches.name, code: branches.code, status: branches.status },
       year: { id: academicYears.id, name: academicYears.name, status: academicYears.status },
-      programCode: programs.code,
-      programName: programs.name,
     })
     .from(classSections)
     .innerJoin(branches, eq(branches.id, classSections.branchId))
     .innerJoin(academicYears, eq(academicYears.id, classSections.academicYearId))
-    .leftJoin(programs, eq(programs.id, classSections.programId))
     .where(eq(classSections.id, classId));
   if (!row || !can(access, "academics.view", row.cls.branchId)) return null;
 
@@ -373,7 +368,6 @@ export async function getClassDetail(access: Access, classId: string): Promise<C
     capacity: row.cls.capacity,
     branch: row.branch,
     year: row.year,
-    program: row.programCode ? { code: row.programCode, name: row.programName! } : null,
     terms: termRows,
     roster,
     pastCount: past?.n ?? 0,

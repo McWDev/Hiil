@@ -40,7 +40,7 @@ async function yearWithTerms(offset: number) {
 }
 async function addClass(branchId: string, academicYearId: string, capacity = "") {
   const actor = branchId === br.A ? as.amA : as.amB;
-  const r = await createClassSection(actor, { branchId, academicYearId, name: `Class ${uid()}`, programId: "", capacity });
+  const r = await createClassSection(actor, { branchId, academicYearId, name: `Class ${uid()}`, capacity });
   if (!r.ok) throw new Error(JSON.stringify(r));
   return r.classId;
 }

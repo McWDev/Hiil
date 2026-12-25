@@ -1,12 +1,12 @@
 import "server-only";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/src/shared/db/client";
-import { academicYears, branches, classSections, programs, studentEnrollments, terms } from "@/src/shared/db/schema";
+import { academicYears, branches, classCourses, classSections, courses, studentEnrollments, terms } from "@/src/shared/db/schema";
 import { recordAudit } from "@/src/shared/audit/audit";
 import { can, type Access } from "@/src/modules/identity/rbac/policy";
 import {
-  PROGRAM_CODE_PATTERN,
+  COURSE_CODE_PATTERN,
   YEAR_ACTIONS,
   canManageCalendar,
   canManageClasses,
@@ -16,8 +16,8 @@ import {
 } from "./rules";
 
 /**
- * Academic setup use cases: academic years and terms, programs (institution-wide,
- * Main Center) and class sections (per branch). Each re-checks permission and state
+ * Academic setup use cases: academic years and terms, teaching courses (institution-wide,
+ * Main Center) and class sections with their courses (per branch). Each re-checks permission and state
  * inside a transaction and audits in the same transaction.
  */
 
@@ -31,7 +31,7 @@ const fail = (error: string) => ({ ok: false as const, error });
 const fieldFail = (field: string, message: string) => ({ ok: false as const, fieldErrors: { [field]: [message] } });
 const isUuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
 const unique = (e: unknown) => (e as { cause?: { code?: string } }).cause?.code === "23505";
-const CALENDAR_ONLY = "Only Main Center can change the academic calendar and programs.";
+const CALENDAR_ONLY = "Only Main Center can change the academic calendar and courses.";
 
 const day = z.iso.date({ error: "Use a valid date." });
 const RangeSchema = z
@@ -243,56 +243,91 @@ export async function deleteTerm(access: Access, termId: string): Promise<Academ
 }
 
 /* ------------------------------------------------------------------ */
-/* Programs                                                           */
+/* Courses                                                            */
 /* ------------------------------------------------------------------ */
 
-const ProgramSchema = z.object({
+const description = z
+  .string()
+  .trim()
+  .max(500, { error: "Keep it under 500 characters." })
+  .transform((v) => v || null);
+const CourseSchema = z.object({
   code: z
     .string()
     .trim()
     .toUpperCase()
-    .regex(PROGRAM_CODE_PATTERN, { error: "Use 2–40 capital letters, digits or dashes, e.g. SEC or PRI-1." }),
+    .regex(COURSE_CODE_PATTERN, { error: "Use 2–40 capital letters, digits or dashes, e.g. MATH or ENG-101." }),
   name: z.string().trim().min(2, { error: "Enter a name." }).max(160, { error: "Too long." }),
+  description,
 });
-export type ProgramInput = z.input<typeof ProgramSchema>;
+export type CourseInput = z.input<typeof CourseSchema>;
+const CourseUpdateSchema = CourseSchema.pick({ name: true, description: true }).extend({ isActive: z.boolean() });
+export type CourseUpdateInput = z.input<typeof CourseUpdateSchema>;
 
-export async function createProgram(access: Access, input: ProgramInput): Promise<AcademicResult<{ programId: string }>> {
+export async function createCourse(access: Access, input: CourseInput): Promise<AcademicResult<{ courseId: string }>> {
   if (!canManageCalendar(access)) return fail(CALENDAR_ONLY);
-  const p = parse(ProgramSchema, input);
+  const p = parse(CourseSchema, input);
   if ("errors" in p) return { ok: false, fieldErrors: p.errors };
   try {
     return await db.transaction(async (tx) => {
-      const [pr] = await tx.insert(programs).values(p.data).returning({ id: programs.id });
+      const [c] = await tx.insert(courses).values(p.data).returning({ id: courses.id });
       await recordAudit(
-        { action: "program.created", entityType: "program", entityId: pr!.id, actorUserId: access.user.id, metadata: p.data },
+        { action: "course.created", entityType: "course", entityId: c!.id, actorUserId: access.user.id, metadata: { code: p.data.code, name: p.data.name } },
         tx,
       );
-      return { ok: true, programId: pr!.id } as const;
+      return { ok: true, courseId: c!.id } as const;
     });
   } catch (e) {
-    if (unique(e)) return fieldFail("code", "A program with this code already exists.");
+    if (unique(e)) return fieldFail("code", "A course with this code already exists.");
     throw e;
   }
 }
 
-export async function updateProgram(access: Access, id: string, input: { name: string; isActive: boolean }): Promise<AcademicResult> {
+export async function updateCourse(access: Access, id: string, input: CourseUpdateInput): Promise<AcademicResult> {
   if (!canManageCalendar(access)) return fail(CALENDAR_ONLY);
-  const p = parse(ProgramSchema.pick({ name: true }), { name: input.name });
+  const p = parse(CourseUpdateSchema, input);
   if ("errors" in p) return { ok: false, fieldErrors: p.errors };
-  if (!isUuid(id)) return fail("Program not found.");
+  if (!isUuid(id)) return fail("Course not found.");
   return db.transaction(async (tx) => {
-    const [pr] = await tx.select().from(programs).where(eq(programs.id, id)).for("update");
-    if (!pr) return fail("Program not found.");
-    if (pr.name === p.data.name && pr.isActive === input.isActive) return { ok: true } as const;
-    await tx.update(programs).set({ name: p.data.name, isActive: input.isActive }).where(eq(programs.id, id));
+    const [c] = await tx.select().from(courses).where(eq(courses.id, id)).for("update");
+    if (!c) return fail("Course not found.");
+    const before = { name: c.name, description: c.description, isActive: c.isActive };
+    const changed = (Object.keys(before) as (keyof typeof before)[]).filter((k) => before[k] !== p.data[k]);
+    if (changed.length === 0) return { ok: true } as const;
+    await tx.update(courses).set(p.data).where(eq(courses.id, id));
     await recordAudit(
       {
-        action: "program.updated",
-        entityType: "program",
+        action: "course.updated",
+        entityType: "course",
         entityId: id,
         actorUserId: access.user.id,
-        metadata: { before: { name: pr.name, isActive: pr.isActive }, after: { name: p.data.name, isActive: input.isActive } },
+        // Field names only for the description; name and offered flag are not personal data.
+        metadata: {
+          code: c.code,
+          changed,
+          before: { name: before.name, isActive: before.isActive },
+          after: { name: p.data.name, isActive: p.data.isActive },
+        },
       },
+      tx,
+    );
+    return { ok: true } as const;
+  });
+}
+
+/** Removes a course added by mistake. A course taught in any class must be marked "not offered" instead. */
+export async function deleteCourse(access: Access, id: string): Promise<AcademicResult> {
+  if (!canManageCalendar(access)) return fail(CALENDAR_ONLY);
+  if (!isUuid(id)) return fail("Course not found.");
+  return db.transaction(async (tx) => {
+    const [c] = await tx.select().from(courses).where(eq(courses.id, id)).for("update");
+    if (!c) return fail("Course not found.");
+    const [used] = await tx.select({ n: sql<number>`count(*)::int` }).from(classCourses).where(eq(classCourses.courseId, id));
+    const n = used?.n ?? 0;
+    if (n > 0) return fail(`This course is taught in ${n} class${n === 1 ? "" : "es"}. Mark it as not offered instead.`);
+    await tx.delete(courses).where(eq(courses.id, id));
+    await recordAudit(
+      { action: "course.deleted", entityType: "course", entityId: id, actorUserId: access.user.id, metadata: { code: c.code, name: c.name } },
       tx,
     );
     return { ok: true } as const;
@@ -309,19 +344,9 @@ const capacity = z
 
 const ClassSchema = z.object({
   name: z.string().trim().min(1, { error: "Enter the class name." }).max(120, { error: "Too long." }),
-  programId: z.union([z.literal(""), z.uuid({ error: "Choose a program." })]).transform((v) => v || null),
   capacity,
 });
 export type ClassInput = z.input<typeof ClassSchema>;
-
-async function checkProgram(tx: Tx, programId: string | null, keep?: string | null) {
-  if (!programId) return null;
-  const [pr] = await tx.select().from(programs).where(eq(programs.id, programId));
-  if (!pr) return "Choose a program.";
-  // An inactive program may stay on an existing class, but new classes need an active one.
-  if (!pr.isActive && programId !== keep) return "This program is no longer offered.";
-  return null;
-}
 
 const NO_CLASS = "This class does not exist or is outside your access.";
 
@@ -341,8 +366,6 @@ export async function createClassSection(
       const [y] = await tx.select().from(academicYears).where(eq(academicYears.id, input.academicYearId)).for("share");
       if (!y) return fieldFail("academicYearId", "Choose the academic year.");
       if (y.status === "CLOSED") return fieldFail("academicYearId", "This year is closed.");
-      const programError = await checkProgram(tx, p.data.programId);
-      if (programError) return fieldFail("programId", programError);
       const [c] = await tx
         .insert(classSections)
         .values({ ...p.data, branchId: b.id, academicYearId: y.id })
@@ -400,13 +423,11 @@ export async function updateClassSection(access: Access, id: string, input: Clas
       const locked = await lockClass(tx, access, id);
       if ("error" in locked) return fail(locked.error!);
       const c = locked.cls;
-      const programError = await checkProgram(tx, p.data.programId, c.programId);
-      if (programError) return fieldFail("programId", programError);
       if (p.data.capacity !== null) {
         const n = await enrolledCount(tx, id);
         if (p.data.capacity < n) return fieldFail("capacity", `${n} students are already enrolled.`);
       }
-      const before = { name: c.name, programId: c.programId, capacity: c.capacity };
+      const before = { name: c.name, capacity: c.capacity };
       const changed = (Object.keys(before) as (keyof typeof before)[]).filter((k) => before[k] !== p.data[k]);
       if (changed.length === 0) return { ok: true } as const;
       await tx.update(classSections).set(p.data).where(eq(classSections.id, id));
@@ -449,5 +470,51 @@ export async function deleteClassSection(access: Access, id: string): Promise<Ac
       tx,
     );
     return { ok: true } as const;
+  });
+}
+
+/**
+ * Sets the courses taught in a class. Courses that are no longer offered may stay on
+ * a class that already has them, but cannot be newly added.
+ */
+export async function setClassCourses(access: Access, classId: string, courseIds: string[]): Promise<AcademicResult<{ added: number; removed: number }>> {
+  if (!isUuid(classId)) return fail(NO_CLASS);
+  const wanted = [...new Set(courseIds.filter(isUuid))].slice(0, 200);
+  return db.transaction(async (tx) => {
+    const locked = await lockClass(tx, access, classId);
+    if ("error" in locked) return fail(locked.error!);
+    const current = await tx
+      .select({ courseId: classCourses.courseId, code: courses.code })
+      .from(classCourses)
+      .innerJoin(courses, eq(courses.id, classCourses.courseId))
+      .where(eq(classCourses.classSectionId, classId));
+    const have = new Set(current.map((c) => c.courseId));
+    const toAdd = wanted.filter((id) => !have.has(id));
+    const toRemove = current.filter((c) => !wanted.includes(c.courseId));
+    const adding = toAdd.length ? await tx.select({ id: courses.id, code: courses.code, isActive: courses.isActive }).from(courses).where(inArray(courses.id, toAdd)) : [];
+    if (adding.length !== toAdd.length) return fail("A chosen course no longer exists. Reload the page and try again.");
+    const closed = adding.filter((c) => !c.isActive);
+    if (closed.length) return fail(`${closed.map((c) => c.code).join(", ")} is no longer offered.`);
+    if (!adding.length && !toRemove.length) return { ok: true, added: 0, removed: 0 } as const;
+    if (adding.length) {
+      await tx.insert(classCourses).values(adding.map((c) => ({ classSectionId: classId, courseId: c.id, addedBy: access.user.id })));
+    }
+    if (toRemove.length) {
+      await tx
+        .delete(classCourses)
+        .where(and(eq(classCourses.classSectionId, classId), inArray(classCourses.courseId, toRemove.map((c) => c.courseId))));
+    }
+    await recordAudit(
+      {
+        action: "class.courses_changed",
+        entityType: "class_section",
+        entityId: classId,
+        branchId: locked.cls.branchId,
+        actorUserId: access.user.id,
+        metadata: { name: locked.cls.name, added: adding.map((c) => c.code), removed: toRemove.map((c) => c.code) },
+      },
+      tx,
+    );
+    return { ok: true, added: adding.length, removed: toRemove.length } as const;
   });
 }
