@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import {
   Activity,
+  ArrowRight,
+  Inbox,
   Building2,
   GraduationCap,
   KeyRound,
@@ -22,6 +25,14 @@ import {
   getSignInSeries,
 } from "@/src/modules/identity/dashboard-stats";
 import { getOverviewKpis, type KpiScope } from "@/src/modules/reporting/overview";
+import {
+  getApprovalQueue,
+  getBranchBreakdown,
+  listFilterBranches,
+  resolveBranchFilter,
+} from "@/src/modules/reporting/branches";
+import { BRANCH_STATUS_LABEL } from "@/src/modules/branches/lifecycle";
+import { BranchFilter } from "./_components/branch-filter";
 import { MODULES, ROADMAP, TONES } from "@/src/shared/ui/modules";
 import { SignInChart } from "./_components/sign-in-chart";
 
@@ -29,15 +40,25 @@ export const metadata: Metadata = {
   title: "Dashboard · HAMS",
 };
 
-export default function DashboardPage() {
+type SP = PageProps<"/dashboard">["searchParams"];
+
+export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <Suspense fallback={<div className="h-28 animate-pulse rounded-2xl bg-sky-100/60" />}>
         <Welcome />
       </Suspense>
 
+      <Suspense fallback={null}>
+        <FilterBar searchParams={searchParams} />
+      </Suspense>
+
       <Suspense fallback={<div className="h-24 animate-pulse rounded-2xl bg-white" />}>
-        <KpiStrip />
+        <KpiStrip searchParams={searchParams} />
+      </Suspense>
+
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-white" />}>
+        <BranchTable searchParams={searchParams} />
       </Suspense>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -50,6 +71,9 @@ export default function DashboardPage() {
 
         {/* Side column: no boxes, sections separated by hairlines */}
         <aside className="divide-y divide-slate-200 xl:pl-2">
+          <Suspense fallback={null}>
+            <ApprovalQueue />
+          </Suspense>
           <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-slate-100/60" />}>
             <AccountsByStatus />
           </Suspense>
@@ -131,10 +155,13 @@ const LG_COLS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:g
  * One strip of headline figures (stat-tile contract: label · value · hint).
  * Each figure appears only if the user's roles allow it, scoped to their branches.
  */
-async function KpiStrip() {
+async function KpiStrip({ searchParams }: { searchParams: SP }) {
   const access = await requireAccess();
   if (access.roles.length === 0) return <NoRoleNotice />;
-  const k = await getOverviewKpis(access);
+  const selected = await resolveBranchFilter(access, (await searchParams).branch);
+  const k = await getOverviewKpis(access, selected?.id ?? null);
+  const hintFor = (scope: KpiScope) =>
+    !selected ? scopeHint(scope) : scope !== "all" && scope.length === 0 ? "Not visible to you for this branch" : `In ${selected.name}`;
   const n = (v: number) => v.toLocaleString("en-US");
   const money = (v: number, currency: string) =>
     new Intl.NumberFormat("en-US", {
@@ -151,7 +178,7 @@ async function KpiStrip() {
       tone: "indigo",
       label: "Active students",
       value: n(k.students.active),
-      hint: scopeHint(k.students.scope),
+      hint: hintFor(k.students.scope),
     });
   }
   if (k.finance) {
@@ -163,11 +190,19 @@ async function KpiStrip() {
       value: money(f.collectedThisMonth, f.currency),
       hint:
         f.scope !== "all" && f.scope.length === 0
-          ? scopeHint(f.scope)
+          ? hintFor(f.scope)
           : `${money(f.outstanding, f.currency)} outstanding · ${n(f.paymentsThisMonth)} payments`,
     });
   }
-  if (k.branches) {
+  if (k.branches && selected) {
+    items.push({
+      icon: Building2,
+      tone: "sky",
+      label: "Branch status",
+      value: BRANCH_STATUS_LABEL[selected.status],
+      hint: `${selected.name} · ${selected.code}`,
+    });
+  } else if (k.branches) {
     const b = k.branches;
     items.push({
       icon: Building2,
@@ -176,7 +211,7 @@ async function KpiStrip() {
       value: n(b.active),
       hint:
         b.scope !== "all" && b.scope.length === 0
-          ? scopeHint(b.scope)
+          ? hintFor(b.scope)
           : b.pending > 0
             ? `${n(b.pending)} awaiting approval or activation`
             : "Active",
@@ -188,7 +223,7 @@ async function KpiStrip() {
       tone: "amber",
       label: "Active staff",
       value: n(k.staff.active),
-      hint: k.staff.onLeave > 0 ? `${n(k.staff.onLeave)} on leave` : scopeHint(k.staff.scope),
+      hint: k.staff.onLeave > 0 ? `${n(k.staff.onLeave)} on leave` : hintFor(k.staff.scope),
     });
   }
   if (items.length === 0) return null;
@@ -359,6 +394,212 @@ function Progress() {
         </span>{" "}
         {ROADMAP.currentDetail}
       </p>
+    </section>
+  );
+}
+
+/* ---------------- Central dashboard (BR-06) ---------------- */
+
+/** Branch filter, offered when the viewer's figures cover more than one branch. */
+async function FilterBar({ searchParams }: { searchParams: SP }) {
+  const access = await requireAccess();
+  const [options, selected] = await Promise.all([
+    listFilterBranches(access),
+    searchParams.then((sp) => resolveBranchFilter(access, sp.branch)),
+  ]);
+  if (options.length < 2 && !selected) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <BranchFilter
+        selected={selected?.id ?? null}
+        options={options.map((o) => ({ id: o.id, code: o.code, name: o.name, suspended: o.status === "SUSPENDED" }))}
+      />
+      {selected && (
+        <Link href="/dashboard" className="text-sm font-medium text-sky-800 underline">
+          Show all branches
+        </Link>
+      )}
+    </div>
+  );
+}
+
+const formatMoney = (v: number, currency: string) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    notation: v >= 100_000 ? "compact" : "standard",
+    maximumFractionDigits: v >= 100_000 ? 1 : 0,
+  }).format(v);
+
+/**
+ * Per-branch figures. A column appears only if the viewer may see it for at least
+ * one branch; a dash marks a branch where they may not.
+ */
+async function BranchTable({ searchParams }: { searchParams: SP }) {
+  const access = await requireAccess();
+  const selected = await resolveBranchFilter(access, (await searchParams).branch);
+  const { currency, rows } = await getBranchBreakdown(access, selected?.id ?? null);
+  const central = canEverywhere(access, "branches.view");
+
+  if (rows.length === 0) {
+    if (!central || selected) return null;
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-sky-200 bg-white px-5 py-4 text-sm">
+        <span className="flex items-center gap-2 text-slate-600">
+          <Building2 aria-hidden className="h-4 w-4 text-sky-600" /> No branch is operating yet.
+        </span>
+        <Link href="/branches" className="font-medium text-sky-800 underline">Go to Branches</Link>
+      </section>
+    );
+  }
+  if (!central && rows.length < 2 && !selected) return null;
+
+  const show = {
+    students: rows.some((r) => r.activeStudents !== null),
+    staff: rows.some((r) => r.activeStaff !== null),
+    finance: rows.some((r) => r.collectedThisMonth !== null),
+    users: rows.some((r) => r.users !== null),
+  };
+  const maxStudents = Math.max(1, ...rows.map((r) => r.activeStudents ?? 0));
+  const dash = <span className="text-slate-400">—</span>;
+  const num = (v: number) => v.toLocaleString("en-US");
+
+  return (
+    <section aria-labelledby="branches-heading" className="rounded-2xl border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-5 sm:px-6">
+        <div>
+          <h2 id="branches-heading" className="font-semibold text-slate-900">
+            {selected ? selected.name : "Branches at a glance"}
+          </h2>
+          <p className="text-sm text-slate-500">
+            {selected ? "Figures for this branch" : `${rows.length} operating branch${rows.length === 1 ? "" : "es"}`}
+          </p>
+        </div>
+        <Link href="/branches" className="inline-flex items-center gap-1 text-sm font-medium text-sky-800 hover:underline">
+          All branches <ArrowRight aria-hidden className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[40rem] text-sm">
+          <thead>
+            <tr className="border-b border-slate-100 text-left text-xs font-medium tracking-wide text-slate-500 uppercase">
+              <th scope="col" className="px-5 py-2.5 sm:px-6">Branch</th>
+              {show.students && <th scope="col" className="px-3 py-2.5">Active students</th>}
+              {show.staff && <th scope="col" className="px-3 py-2.5 text-right">Active staff</th>}
+              {show.finance && <th scope="col" className="px-3 py-2.5 text-right">Collected this month</th>}
+              {show.finance && <th scope="col" className="px-3 py-2.5 text-right">Outstanding</th>}
+              {show.users && <th scope="col" className="px-5 py-2.5 text-right sm:px-6">Users</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((r) => (
+              <tr key={r.id} className="hover:bg-sky-50/50">
+                <th scope="row" className="px-5 py-3 text-left font-normal sm:px-6">
+                  <Link
+                    href={`/dashboard?branch=${r.id}`}
+                    className="font-medium text-slate-900 hover:text-sky-800 hover:underline"
+                  >
+                    {r.name}
+                  </Link>
+                  <span className="ml-2 font-mono text-xs text-slate-500">{r.code}</span>
+                  {r.status === "SUSPENDED" && (
+                    <span className="ml-2 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">Suspended</span>
+                  )}
+                </th>
+                {show.students && (
+                  <td className="px-3 py-3">
+                    {r.activeStudents === null ? (
+                      dash
+                    ) : (
+                      <span className="flex items-center gap-3">
+                        <span className="h-2 w-24 shrink-0 rounded-full bg-sky-50" aria-hidden>
+                          {r.activeStudents > 0 && (
+                            <span
+                              className="block h-2 rounded-full bg-[#257de0]"
+                              style={{ width: `${(r.activeStudents / maxStudents) * 100}%` }}
+                            />
+                          )}
+                        </span>
+                        <span className="font-medium text-slate-900 tabular-nums">{num(r.activeStudents)}</span>
+                      </span>
+                    )}
+                  </td>
+                )}
+                {show.staff && (
+                  <td className="px-3 py-3 text-right tabular-nums">
+                    {r.activeStaff === null ? (
+                      dash
+                    ) : (
+                      <>
+                        <span className="font-medium text-slate-900">{num(r.activeStaff)}</span>
+                        {r.onLeave ? <span className="block text-xs text-slate-500">{num(r.onLeave)} on leave</span> : null}
+                      </>
+                    )}
+                  </td>
+                )}
+                {show.finance && (
+                  <td className="px-3 py-3 text-right font-medium text-slate-900 tabular-nums">
+                    {r.collectedThisMonth === null ? dash : formatMoney(r.collectedThisMonth, currency)}
+                  </td>
+                )}
+                {show.finance && (
+                  <td className="px-3 py-3 text-right text-slate-700 tabular-nums">
+                    {r.outstanding === null ? dash : formatMoney(r.outstanding, currency)}
+                  </td>
+                )}
+                {show.users && (
+                  <td className="px-5 py-3 text-right text-slate-700 tabular-nums sm:px-6">{r.users === null ? dash : num(r.users)}</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="px-5 py-3 text-xs text-slate-500 sm:px-6">Select a branch name to filter the whole dashboard.</p>
+    </section>
+  );
+}
+
+/** Branch requests waiting for Main Center (approvers only). */
+async function ApprovalQueue() {
+  const access = await requireAccess();
+  const queue = await getApprovalQueue(access);
+  if (!queue) return null;
+  return (
+    <section aria-labelledby="queue-heading" className="pb-6">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 id="queue-heading" className="font-semibold text-slate-900">Waiting for you</h2>
+        {queue.total > queue.items.length && (
+          <Link href="/branches?status=PENDING_APPROVAL" className="text-sm font-medium text-sky-800 underline">
+            All {queue.total}
+          </Link>
+        )}
+      </div>
+      {queue.items.length === 0 ? (
+        <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
+          <Inbox aria-hidden className="h-4 w-4 text-slate-400" /> No branch requests to decide.
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-1">
+          {queue.items.map((q) => (
+            <li key={q.id}>
+              <Link href={`/branches/${q.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100">
+                  <Building2 aria-hidden className="h-4 w-4 text-sky-700" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-slate-900">{q.name}</span>
+                  <span className="block truncate text-xs text-slate-500">
+                    {q.status === "APPROVED" ? "Approved · ready to activate" : "Needs a decision"}
+                    {q.submittedByName ? ` · from ${q.submittedByName}` : ""}
+                  </span>
+                </span>
+                <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-slate-400" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

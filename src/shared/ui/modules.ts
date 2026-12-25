@@ -88,5 +88,5 @@ export const ROADMAP = {
   totalPhases: 11,
   currentPhase: 3,
   currentLabel: "Main Center & branches",
-  currentDetail: "Branch creation, approval and suspension are live. Next: the central dashboard for all branches.",
+  currentDetail: "Branches and the central dashboard are live. Next: branch change requests.",
 };

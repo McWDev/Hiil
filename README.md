@@ -61,6 +61,19 @@ warns Super Admins if the database no longer matches the catalogue.
 - Codes are never reused, and a branch can only be archived once its users,
   active enrollments and staff have been moved out.
 
+### Central dashboard
+
+The dashboard shows every figure for the whole institution or only the viewer’s
+branches, depending on their role:
+
+- **Branch filter** (`?branch=`): narrows every figure to one operating branch.
+  It is offered to people who can see more than one branch, and the server
+  ignores a branch outside the viewer’s scope.
+- **Branches at a glance**: one row per active or suspended branch, showing active students,
+  staff, fees collected this month, outstanding fees and users. A column only
+  appears if the viewer’s role allows that figure.
+- **Waiting for you**: branch requests to approve or activate (Main Center approvers only).
+
 ## Checks and tests
 
 ```bash

@@ -4,6 +4,13 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/src/shared/db/client";
 import * as S from "@/src/shared/db/schema";
 import { getOverviewKpis, type OverviewKpis } from "@/src/modules/reporting/overview";
+import {
+  getApprovalQueue,
+  getBranchBreakdown,
+  listFilterBranches,
+  resolveBranchFilter,
+} from "@/src/modules/reporting/branches";
+import type { Access } from "@/src/modules/identity/rbac/policy";
 import { loadAccess } from "@/src/modules/identity/rbac/access";
 import { uid, userFixtures } from "../support/db-fixtures";
 
@@ -26,7 +33,10 @@ const track = async <T extends { id: string }>(table: IdTable, rows: Promise<T[]
   return row!;
 };
 
-const viewers: Record<"main" | "branch" | "cashier" | "noBranch" | "noRole", OverviewKpis> = {} as never;
+type Viewer = "main" | "branch" | "cashier" | "noBranch" | "noRole";
+const viewers: Record<Viewer, OverviewKpis> = {} as never;
+const acc: Record<Viewer, Access> = {} as never;
+const br = { A: "", B: "", C: "" };
 
 beforeAll(async () => {
   const mc = await fx.createUser({ isMainCenter: true });
@@ -41,7 +51,8 @@ beforeAll(async () => {
 
   const A = await track(S.branches, db.insert(S.branches).values({ code: `${tag}-A`, name: "Test A", status: "ACTIVE" }).returning());
   const B = await track(S.branches, db.insert(S.branches).values({ code: `${tag}-B`, name: "Test B", status: "ACTIVE" }).returning());
-  await track(S.branches, db.insert(S.branches).values({ code: `${tag}-C`, name: "Test C", status: "PENDING_APPROVAL" }).returning());
+  const C = await track(S.branches, db.insert(S.branches).values({ code: `${tag}-C`, name: "Test C", status: "PENDING_APPROVAL" }).returning());
+  Object.assign(br, { A: A.id, B: B.id, C: C.id });
   await fx.assignBranch(bu.id, A.id);
   await fx.assignBranch(cashier.id, A.id);
   await fx.assignBranch(noRole.id, A.id); // a branch alone grants nothing
@@ -80,13 +91,11 @@ beforeAll(async () => {
   await pay("3", A, "1000.00", { receivedAt: sql`now() - interval '40 days'` as unknown as Date }); // last month
   await pay("4", A, "70.00", { status: "REVERSED" });
 
-  const kpisFor = async (u: { id: string; username: string; fullName: string; isMainCenter: boolean }) =>
-    getOverviewKpis(await loadAccess({ id: u.id, username: u.username, fullName: u.fullName, isMainCenter: u.isMainCenter }));
-  viewers.main = await kpisFor(mc);
-  viewers.branch = await kpisFor(bu);
-  viewers.cashier = await kpisFor(cashier);
-  viewers.noBranch = await kpisFor(noBranch);
-  viewers.noRole = await kpisFor(noRole);
+  const users = { main: mc, branch: bu, cashier, noBranch, noRole };
+  for (const [k, u] of Object.entries(users) as [Viewer, typeof mc][]) {
+    acc[k] = await loadAccess({ id: u.id, username: u.username, fullName: u.fullName, isMainCenter: u.isMainCenter });
+    viewers[k] = await getOverviewKpis(acc[k]);
+  }
 });
 
 afterAll(async () => {
@@ -144,5 +153,53 @@ describe("dashboard KPIs (getOverviewKpis)", () => {
 
   it("an account with no role sees nothing, even with a branch assigned", () => {
     expect(viewers.noRole).toEqual({ students: null, branches: null, staff: null, finance: null });
+  });
+});
+
+describe("central dashboard (BR-06)", () => {
+  it("Main Center sees a row per operating branch, pending ones excluded", async () => {
+    const { rows } = await getBranchBreakdown(acc.main);
+    const a = rows.find((r) => r.id === br.A);
+    const b = rows.find((r) => r.id === br.B);
+    expect(rows.find((r) => r.id === br.C)).toBeUndefined();
+    expect(a).toMatchObject({ activeStudents: 2, activeStaff: 2, onLeave: 1, collectedThisMonth: 200, outstanding: 300, users: 3 });
+    expect(b).toMatchObject({ activeStudents: 1, activeStaff: 1, onLeave: 0, collectedThisMonth: 150.5, outstanding: 300 });
+  });
+
+  it("filtering by a branch gives that branch's figures", async () => {
+    const k = await getOverviewKpis(acc.main, br.A);
+    expect(k.students).toMatchObject({ scope: [br.A], active: 2 });
+    expect(k.staff).toMatchObject({ active: 2, onLeave: 1 });
+    expect(k.finance).toMatchObject({ collectedThisMonth: 200, outstanding: 300 });
+    const only = await getBranchBreakdown(acc.main, br.B);
+    expect(only.rows.map((r) => r.id)).toEqual([br.B]);
+  });
+
+  it("the filter only accepts the viewer's own operating branches", async () => {
+    expect((await resolveBranchFilter(acc.main, br.B))?.id).toBe(br.B);
+    expect(await resolveBranchFilter(acc.main, br.C)).toBeNull(); // pending
+    expect(await resolveBranchFilter(acc.branch, br.B)).toBeNull(); // not theirs
+    expect(await resolveBranchFilter(acc.branch, "nonsense")).toBeNull();
+    expect(await resolveBranchFilter(acc.branch, [br.A, br.B])).toBeNull();
+    expect((await resolveBranchFilter(acc.branch, br.A))?.id).toBe(br.A);
+  });
+
+  it("a Branch Admin's breakdown holds only their branch", async () => {
+    const { rows } = await getBranchBreakdown(acc.branch);
+    expect(rows.map((r) => r.id)).toEqual([br.A]);
+    expect((await listFilterBranches(acc.branch)).map((b) => b.id)).toEqual([br.A]);
+  });
+
+  it("figures without permission stay hidden", async () => {
+    expect((await getBranchBreakdown(acc.cashier)).rows).toEqual([]); // no branches.view
+    expect(await listFilterBranches(acc.noRole)).toEqual([]);
+    expect(await listFilterBranches(acc.noBranch)).toEqual([]);
+  });
+
+  it("only Main Center approvers get the approvals queue", async () => {
+    const q = await getApprovalQueue(acc.main, 500);
+    expect(q!.items.map((i) => i.id)).toContain(br.C);
+    expect(q!.total).toBeGreaterThanOrEqual(1);
+    expect(await getApprovalQueue(acc.branch)).toBeNull();
   });
 });

@@ -13,8 +13,9 @@ import { institution } from "@/src/shared/config";
 import type { Permission } from "@/src/modules/identity/rbac/catalog";
 import type { Access } from "@/src/modules/identity/rbac/policy";
 
-/** "all" = whole institution; otherwise the branches the figure covers (may be empty). */
-export type KpiScope = "all" | readonly string[];
+import { narrowScope, type KpiScope } from "./scope";
+
+export type { KpiScope };
 
 export type OverviewKpis = {
   /** Each figure is null when the viewer lacks its permission (the card is not shown). */
@@ -37,21 +38,23 @@ function figureScope(access: Access, permission: Permission): KpiScope | null {
   return null;
 }
 
+
 /**
  * Headline figures for the dashboard, scoped on the server (docs/RBAC_SECURITY.md §1, §4).
  * Each figure needs its own permission, and covers the whole institution or only
  * the viewer's assigned branches depending on the role that grants it:
  *   students → students.view · branches → branches.view
  *   staff → hrm.staff.view · finance → reports.finance.view
+ * `branchId` (already checked by the caller) narrows every figure to that branch.
  * Money is summed in PostgreSQL numeric and only converted for display.
  */
-export async function getOverviewKpis(access: Access): Promise<OverviewKpis> {
+export async function getOverviewKpis(access: Access, branchId: string | null = null): Promise<OverviewKpis> {
   const currency = institution.currency;
   const scopes = {
-    students: figureScope(access, "students.view"),
-    branches: figureScope(access, "branches.view"),
-    staff: figureScope(access, "hrm.staff.view"),
-    finance: figureScope(access, "reports.finance.view"),
+    students: narrowScope(figureScope(access, "students.view"), branchId),
+    branches: narrowScope(figureScope(access, "branches.view"), branchId),
+    staff: narrowScope(figureScope(access, "hrm.staff.view"), branchId),
+    finance: narrowScope(figureScope(access, "reports.finance.view"), branchId),
   };
 
   const [students, branches, staff, finance] = await Promise.all([
