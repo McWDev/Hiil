@@ -57,6 +57,13 @@
       "when": 1798181017740,
       "tag": "0007_student_records",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798184384324,
+      "tag": "0008_academic_calendar",
+      "breakpoints": true
     }
   ]
 }

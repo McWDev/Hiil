@@ -4,7 +4,7 @@ export function ErrorAlert({ children }: { children: React.ReactNode }) {
   return (
     <div role="alert" className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
       <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-      <span>{children}</span>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

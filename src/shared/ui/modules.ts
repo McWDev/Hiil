@@ -61,7 +61,7 @@ export const DASHBOARD: AppModule = {
 export const MODULES: AppModule[] = [
   { key: "branches", label: "Branches", description: "Create, open and suspend branches", href: "/branches", icon: Building2, tone: "sky", phase: 3, available: true, permissions: ["branches.view"] },
   { key: "students", label: "Students", description: "Admissions, profiles and status", href: "/students", icon: GraduationCap, tone: "indigo", phase: 4, available: true, permissions: ["students.view"] },
-  { key: "academics", label: "Academics", description: "Years, terms, classes and subjects", href: "/academics", icon: BookOpen, tone: "violet", phase: 4, available: false, permissions: ["academics.view"] },
+  { key: "academics", label: "Academics", description: "Years, terms, programs and classes", href: "/academics", icon: BookOpen, tone: "violet", phase: 4, available: true, permissions: ["academics.view"] },
   { key: "attendance", label: "Attendance", description: "Daily lessons and summaries", href: "/attendance", icon: CalendarCheck, tone: "teal", phase: 5, available: false, permissions: ["attendance.record", "attendance.report"] },
   { key: "exams", label: "Examinations", description: "Marks, grading and results", href: "/exams", icon: ClipboardList, tone: "cyan", phase: 5, available: false, permissions: ["exams.view"] },
   { key: "finance", label: "Finance", description: "Fees, payments and receipts", href: "/finance", icon: Wallet, tone: "emerald", phase: 6, available: false, permissions: ["finance.view"] },

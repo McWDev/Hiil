@@ -106,6 +106,23 @@ branches, depending on their role:
   *Transferred* is set only by a transfer. Students in a suspended branch are read-only.
 - The audit trail records which fields changed, never the personal values.
 
+## Academics
+
+**Academics** (`/academics`) has three tabs:
+
+- **Calendar**: Main Center adds academic years and their terms.
+  - A year is *Planned*, then *Current*, then *Closed*. Only one year is current, years
+    never overlap, and a closed year is read-only.
+  - Terms must fall inside their year, must not overlap, and can be removed only
+    while nobody is enrolled in them.
+- **Programs**: Main Center defines programs (code and name) shared by every
+  branch. A program can be switched off so new classes can't use it.
+- **Classes**: a branch's Academic Manager (or Main Center) adds classes to an
+  active branch for an open year, with an optional program and capacity.
+  - Capacity can't drop below the number of students enrolled.
+  - A class with enrollments can't be removed.
+  - Branch Admins and teachers can view classes.
+
 ## Checks and tests
 
 ```bash

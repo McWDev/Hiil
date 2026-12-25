@@ -107,6 +107,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "branches.create",
       "branches.approve",
       "branches.suspend",
+      "academics.manage", // the institution calendar and programs are central (classes too, where needed)
       "transfers.approve",
       "transfers.reject",
       "attendance.report",

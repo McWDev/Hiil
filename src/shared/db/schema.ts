@@ -324,6 +324,9 @@ export const students = pgTable(
   ],
 );
 
+export const academicYearStatuses = ["PLANNED", "ACTIVE", "CLOSED"] as const;
+export type AcademicYearStatus = (typeof academicYearStatuses)[number];
+
 export const academicYears = pgTable(
   "academic_years",
   {
@@ -331,9 +334,14 @@ export const academicYears = pgTable(
     name: varchar("name", { length: 80 }).notNull().unique(),
     startsOn: date("starts_on").notNull(),
     endsOn: date("ends_on").notNull(),
-    status: varchar("status", { length: 20 }).notNull().default("PLANNED"),
+    status: varchar("status", { length: 20, enum: academicYearStatuses }).notNull().default("PLANNED"),
   },
-  (t) => [check("academic_years_dates_check", sql`${t.endsOn} > ${t.startsOn}`)],
+  (t) => [
+    check("academic_years_dates_check", sql`${t.endsOn} > ${t.startsOn}`),
+    check("academic_years_status_check", sql`${t.status} IN ('PLANNED','ACTIVE','CLOSED')`),
+    // At most one current academic year for the institution.
+    uniqueIndex("uq_one_active_academic_year").on(t.status).where(sql`${t.status} = 'ACTIVE'`),
+  ],
 );
 
 export const terms = pgTable(

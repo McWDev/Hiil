@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "uq_one_active_academic_year" ON "academic_years" USING btree ("status") WHERE "academic_years"."status" = 'ACTIVE';--> statement-breakpoint
+ALTER TABLE "academic_years" ADD CONSTRAINT "academic_years_status_check" CHECK ("academic_years"."status" IN ('PLANNED','ACTIVE','CLOSED'));
