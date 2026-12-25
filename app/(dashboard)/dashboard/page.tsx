@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowRight,
   ArrowRightLeft,
+  CalendarCheck,
   FilePenLine,
   Inbox,
   Building2,
@@ -336,6 +337,9 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "transfer.requested": { label: "Transfer requested", icon: ArrowRightLeft, tone: "slate" },
   "transfer.rejected": { label: "Transfer rejected", icon: ArrowRightLeft, tone: "amber" },
   "transfer.cancelled": { label: "Transfer withdrawn", icon: ArrowRightLeft, tone: "slate" },
+  "attendance.saved": { label: "Attendance draft saved", icon: CalendarCheck, tone: "slate" },
+  "attendance.submitted": { label: "Attendance submitted", icon: CalendarCheck, tone: "emerald" },
+  "attendance.corrected": { label: "Attendance corrected", icon: CalendarCheck, tone: "amber" },
 };
 
 function timeAgo(ageSeconds: number): string {

@@ -167,6 +167,8 @@ export const ROLES: readonly RoleDefinition[] = [
       "transfers.view",
       "academics.view",
       "academics.manage",
+      "attendance.record",
+      "attendance.correct",
       "attendance.report",
       "exams.view",
       "reports.view",

@@ -179,6 +179,29 @@ branches, depending on their role:
 - Only the branch's Academic Manager or Main Center can make changes, and only in an
   active branch for a year that isn't closed. Every change is recorded in the student's history.
 
+## Attendance
+
+- **Daily registers** (`/attendance`): pick a day (and a branch, for Main Center).
+  Every class whose year has a term on that day is listed with its register status
+  (*Not taken*, *Draft* or *Submitted*) and the counts.
+- Open a class to take its register. The list is the students placed in the class on
+  that day. Mark each one **Present, Absent, Late or Excused**, with an optional note.
+  - **Save draft** keeps the marks so you can finish later.
+  - **Submit register** needs a mark for every student. After that the register is locked.
+  - **Correct this register** (Academic Manager, Main Center) changes a submitted
+    register. A reason is required, and the log records who changed what.
+- A register can't be taken for a future day, for a day outside every term, or for a
+  class of a closed year. "Today" uses the institution's time zone
+  (`INSTITUTION_TIMEZONE`, default `Africa/Mogadishu`).
+- Teachers and Academic Managers take registers for their own branch. Branch Admins
+  and Auditors can view them and the reports.
+- **Reports** (`/attendance/reports`): pick a date range, a branch and a class. You see
+  totals, a table by class, and a table by student with the most absences first.
+  - Only submitted registers count.
+  - Rate = (present + late) ÷ (present + late + absent); excused days are left out.
+- A student's page shows their attendance for each academic year and their recent
+  days not present.
+
 ## Checks and tests
 
 ```bash

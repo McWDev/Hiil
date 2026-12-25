@@ -62,11 +62,11 @@ export const MODULES: AppModule[] = [
   { key: "branches", label: "Branches", description: "Create, open and suspend branches", href: "/branches", icon: Building2, tone: "sky", phase: 3, available: true, permissions: ["branches.view"] },
   { key: "students", label: "Students", description: "Admissions, profiles and status", href: "/students", icon: GraduationCap, tone: "indigo", phase: 4, available: true, permissions: ["students.view"] },
   { key: "academics", label: "Academics", description: "Years, terms, programs and classes", href: "/academics", icon: BookOpen, tone: "violet", phase: 4, available: true, permissions: ["academics.view"] },
-  { key: "attendance", label: "Attendance", description: "Daily lessons and summaries", href: "/attendance", icon: CalendarCheck, tone: "teal", phase: 5, available: false, permissions: ["attendance.record", "attendance.report"] },
+  { key: "attendance", label: "Attendance", description: "Daily registers and summaries", href: "/attendance", icon: CalendarCheck, tone: "teal", phase: 5, available: true, permissions: ["attendance.record", "attendance.report"] },
   { key: "exams", label: "Examinations", description: "Marks, grading and results", href: "/exams", icon: ClipboardList, tone: "cyan", phase: 5, available: false, permissions: ["exams.view"] },
   { key: "finance", label: "Finance", description: "Fees, payments and receipts", href: "/finance", icon: Wallet, tone: "emerald", phase: 6, available: false, permissions: ["finance.view"] },
   { key: "hrm", label: "HR & Payroll", description: "Staff, leave and payroll", href: "/hrm", icon: UsersRound, tone: "amber", phase: 7, available: false, permissions: ["hrm.staff.view"] },
-  { key: "transfers", label: "Transfers", description: "Move students between branches", href: "/transfers", icon: ArrowLeftRight, tone: "blue", phase: 8, available: false, permissions: ["transfers.view", "students.transfer.request"] },
+  { key: "transfers", label: "Transfers", description: "Move students between branches", href: "/students/transfers", icon: ArrowLeftRight, tone: "blue", phase: 8, available: true, permissions: ["transfers.view", "students.transfer.request"] },
   { key: "reports", label: "Reports", description: "Dashboards and exports", href: "/reports", icon: ChartColumn, tone: "slate", phase: 9, available: false, permissions: ["reports.view"] },
 ];
 
@@ -82,11 +82,11 @@ export const SETTINGS: AppModule = {
   permissions: ["users.view", "roles.assign", "settings.manage"],
 };
 
-/** Roadmap phases 0–10 (11 total). Phases 0–3 done; phase 4 (students and academics) is next. */
+/** Roadmap phases 0–10 (11 total). Phases 0–4 done; phase 5 (attendance and examinations) is in progress. */
 export const ROADMAP = {
-  completedPhases: 4,
+  completedPhases: 5,
   totalPhases: 11,
-  currentPhase: 4,
-  currentLabel: "Students & academics",
-  currentDetail: "Main Center and branches are complete. Next: students and academics.",
+  currentPhase: 5,
+  currentLabel: "Attendance & examinations",
+  currentDetail: "Students, academics and transfers are complete. Now: attendance, then examinations.",
 };

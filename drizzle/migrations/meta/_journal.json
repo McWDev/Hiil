@@ -99,6 +99,13 @@
       "when": 1798190511043,
       "tag": "0013_audit_branch_set_null",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798191990938,
+      "tag": "0014_attendance",
+      "breakpoints": true
     }
   ]
 }

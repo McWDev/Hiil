@@ -501,6 +501,66 @@ export const studentTransfers = pgTable(
   ],
 );
 
+/**
+ * Attendance (FUNCTIONAL_REQUIREMENTS §5, WORKFLOWS §4): one register per class per
+ * day. A register is saved as a DRAFT, then SUBMITTED, after which only users with
+ * attendance.correct may change it, with a reason (audited).
+ */
+export const attendanceSessionStatuses = ["DRAFT", "SUBMITTED"] as const;
+export type AttendanceSessionStatus = (typeof attendanceSessionStatuses)[number];
+export const attendanceStatuses = ["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const;
+export type AttendanceStatus = (typeof attendanceStatuses)[number];
+
+export const attendanceSessions = pgTable(
+  "attendance_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    classSectionId: uuid("class_section_id")
+      .notNull()
+      .references(() => classSections.id),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    sessionDate: date("session_date").notNull(),
+    status: varchar("status", { length: 20, enum: attendanceSessionStatuses }).notNull().default("DRAFT"),
+    recordedBy: uuid("recorded_by").references(() => appUsers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    submittedBy: uuid("submitted_by").references(() => appUsers.id, { onDelete: "set null" }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("attendance_sessions_status_check", sql`${t.status} IN ('DRAFT','SUBMITTED')`),
+    uniqueIndex("uq_attendance_class_day").on(t.classSectionId, t.sessionDate),
+    index("idx_attendance_sessions_branch_date").on(t.branchId, t.sessionDate),
+  ],
+);
+
+export const attendanceRecords = pgTable(
+  "attendance_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => attendanceSessions.id, { onDelete: "restrict" }),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => students.id),
+    status: varchar("status", { length: 20, enum: attendanceStatuses }).notNull(),
+    note: varchar("note", { length: 300 }),
+    updatedBy: uuid("updated_by").references(() => appUsers.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("attendance_records_status_check", sql`${t.status} IN ('PRESENT','ABSENT','LATE','EXCUSED')`),
+    uniqueIndex("uq_attendance_session_student").on(t.sessionId, t.studentId),
+    index("idx_attendance_records_student").on(t.studentId),
+  ],
+);
+
 export const feeCategories = pgTable("fee_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: varchar("code", { length: 40 }).notNull().unique(),
