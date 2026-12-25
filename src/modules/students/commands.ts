@@ -5,6 +5,7 @@ import { db } from "@/src/shared/db/client";
 import { branches, students, type StudentStatus } from "@/src/shared/db/schema";
 import { recordAudit } from "@/src/shared/audit/audit";
 import { can, canOperate, type Access } from "@/src/modules/identity/rbac/policy";
+import { closeActiveEnrollment } from "@/src/modules/academics/enrollments";
 import { canViewStudent } from "./queries";
 import { GENDERS, STATUS_ACTION, canChangeStatus, matchKey } from "./rules";
 
@@ -237,6 +238,8 @@ export async function changeStudentStatus(
       .update(students)
       .set({ status: to, updatedAt: sql`now()` })
       .where(and(eq(students.id, id), ne(students.status, to)));
+    // A student who stops being active leaves their class (history is kept).
+    const ended = to === "ACTIVE" ? [] : await closeActiveEnrollment(tx, id, access.user.id, `Student ${to.toLowerCase()}`);
     await recordAudit(
       {
         action: "student.status_changed",
@@ -244,7 +247,7 @@ export async function changeStudentStatus(
         entityId: id,
         branchId: s.branchId,
         actorUserId: access.user.id,
-        metadata: { from: s.status, to, reason: note },
+        metadata: { from: s.status, to, reason: note, ...(ended.length ? { enrollmentEnded: ended[0]!.id } : {}) },
       },
       tx,
     );

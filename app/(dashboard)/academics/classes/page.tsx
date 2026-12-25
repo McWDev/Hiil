@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Info, School } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
@@ -102,7 +103,7 @@ async function Classes({ searchParams }: { searchParams: PageProps<"/academics/c
               <li key={c.id} className="px-5 py-3.5 sm:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span>
-                    <span className="font-medium text-slate-900">{c.name}</span>
+                    <Link href={`/academics/classes/${c.id}`} className="font-medium text-sky-800 hover:underline">{c.name}</Link>
                     {c.programCode && <span className="ml-2 text-slate-500">{c.programName}</span>}
                     <span className="block text-xs text-slate-500">
                       {showBranch && `${c.branchName} · `}{c.yearName}

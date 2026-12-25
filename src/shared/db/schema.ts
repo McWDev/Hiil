@@ -389,6 +389,7 @@ export const classSections = pgTable(
 );
 
 export const enrollmentStatuses = ["ACTIVE", "COMPLETED", "CANCELLED", "TRANSFERRED"] as const;
+export type EnrollmentStatus = (typeof enrollmentStatuses)[number];
 
 export const studentEnrollments = pgTable(
   "student_enrollments",
@@ -409,9 +410,15 @@ export const studentEnrollments = pgTable(
     status: varchar("status", { length: 20, enum: enrollmentStatuses }).notNull().default("ACTIVE"),
     startsOn: date("starts_on").notNull(),
     endsOn: date("ends_on"),
+    createdBy: uuid("created_by").references(() => appUsers.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    endedBy: uuid("ended_by").references(() => appUsers.id, { onDelete: "set null" }),
+    /** Why the enrollment ended: class change, end of term, student status, or a correction. */
+    endReason: text("end_reason"),
   },
   (t) => [
+    index("idx_enrollments_class_status").on(t.classSectionId, t.status),
+    index("idx_enrollments_student").on(t.studentId, t.startsOn),
     index("idx_enrollments_branch_term").on(t.branchId, t.termId, t.status),
     // Docs gap fixed: at most one ACTIVE enrollment per student (no concurrent enrollment policy yet).
     uniqueIndex("uq_one_active_enrollment_per_student").on(t.studentId).where(sql`${t.status} = 'ACTIVE'`),

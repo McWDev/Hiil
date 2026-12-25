@@ -123,6 +123,26 @@ branches, depending on their role:
   - A class with enrollments can't be removed.
   - Branch Admins and teachers can view classes.
 
+### Enrollments
+
+- Click a class to open its page (`/academics/classes/[id]`). It shows the roster,
+  how many places are taken, and a form to **enroll several students at once**:
+  tick the boxes, pick the term, and optionally give a start date.
+  - Only **active** students of the class's branch who aren't in a class yet are listed.
+  - The term must belong to the class's year, and the start date must fall inside the term.
+  - Capacity is checked for the whole group. If there aren't enough places, nobody is enrolled.
+- A student's page has a **Class** section. From there you can:
+  - Enroll the student in a class and term.
+  - **Move** them to another class of the same year: the old enrollment is completed
+    on the day of the move and a new one starts that day.
+  - **Complete** the enrollment, or **cancel** it if it was a mistake (a reason is required).
+  - See the full enrollment history.
+- A student has one current class at a time.
+- When a student stops being active (inactive, withdrawn or graduated), their current
+  enrollment ends automatically. If it hadn't started yet, it is cancelled instead.
+- Only the branch's Academic Manager or Main Center can make changes, and only in an
+  active branch for a year that isn't closed. Every change is recorded in the student's history.
+
 ## Checks and tests
 
 ```bash

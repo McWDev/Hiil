@@ -16,6 +16,14 @@ import {
   updateTerm,
   type AcademicResult,
 } from "@/src/modules/academics/commands";
+import {
+  changeClass,
+  endEnrollment,
+  enrollStudents,
+  type EndKind,
+  type EnrollResult,
+  type EnrollSkip,
+} from "@/src/modules/academics/enrollments";
 import type { YearAction } from "@/src/modules/academics/rules";
 import type { ActionState } from "@/src/shared/ui/action-form";
 
@@ -78,4 +86,46 @@ export async function updateClassAction(id: string, _p: ActionState, fd: FormDat
 export async function deleteClassAction(id: string) {
   const a = await requireAccess();
   return run(() => deleteClassSection(a, id), "Class removed.");
+}
+
+/* Enrollments ------------------------------------------------------- */
+
+function enrolled(r: EnrollResult<{ enrolled: number; skipped: EnrollSkip[] }>): ActionState {
+  if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
+  revalidatePath("/academics", "layout");
+  revalidatePath("/students", "layout");
+  const skipped = r.skipped.length ? ` Not enrolled: ${r.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.` : "";
+  return { ok: true, message: `${r.enrolled} student${r.enrolled === 1 ? "" : "s"} enrolled.${skipped}` };
+}
+function done(r: EnrollResult, message: string): ActionState {
+  if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
+  revalidatePath("/academics", "layout");
+  revalidatePath("/students", "layout");
+  return { ok: true, message };
+}
+
+/** Class page: several students into one class. */
+export async function enrollClassAction(classId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  const studentIds = fd.getAll("studentId").map(String).slice(0, 200);
+  return enrolled(await enrollStudents(a, { classId, termId: str(fd, "termId", 40), studentIds, startsOn: str(fd, "startsOn", 10) }));
+}
+/** Student page: one student; the option value is "classId:termId". */
+export async function enrollStudentAction(studentId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  const [classId = "", termId = ""] = str(fd, "placement", 80).split(":");
+  if (!classId) return { fieldErrors: { placement: ["Choose a class and term."] } };
+  return enrolled(await enrollStudents(a, { classId, termId, studentIds: [studentId], startsOn: str(fd, "startsOn", 10) }));
+}
+export async function changeClassAction(enrollmentId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  return done(await changeClass(a, enrollmentId, { classId: str(fd, "classId", 40), onDate: str(fd, "onDate", 10) }), "Class changed.");
+}
+export async function endEnrollmentAction(enrollmentId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  const kind = str(fd, "kind", 10) as EndKind;
+  return done(
+    await endEnrollment(a, enrollmentId, kind, { reason: str(fd, "reason", 500), endsOn: str(fd, "endsOn", 10) }),
+    kind === "cancel" ? "Enrollment cancelled." : "Enrollment completed.",
+  );
 }

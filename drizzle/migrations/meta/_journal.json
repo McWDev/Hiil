@@ -64,6 +64,13 @@
       "when": 1798184384324,
       "tag": "0008_academic_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798185983370,
+      "tag": "0009_enrollment_tracking",
+      "breakpoints": true
     }
   ]
 }

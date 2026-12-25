@@ -11,6 +11,7 @@ import { DecisionForm } from "@/src/shared/ui/decision-form";
 import { changeStudentStatusAction, updateStudentAction } from "../actions";
 import { StudentForm } from "../_components/student-form";
 import { StudentStatusBadge } from "../_components/student-status-badge";
+import { StudentClass } from "../_components/student-class";
 
 export const metadata: Metadata = { title: "Student · HAMS" };
 
@@ -48,6 +49,10 @@ const EVENT_LABELS: Record<string, string> = {
   "student.registered": "Registered",
   "student.updated": "Profile updated",
   "student.status_changed": "Status changed",
+  "enrollment.created": "Enrolled in a class",
+  "enrollment.class_changed": "Moved to another class",
+  "enrollment.completed": "Enrollment completed",
+  "enrollment.cancelled": "Enrollment cancelled",
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -135,6 +140,8 @@ async function StudentView({
         </div>
       </section>
 
+      <StudentClass access={access} studentId={s.id} studentStatus={s.status} branch={branch} />
+
       {detail.statusChanges.length > 0 && (
         <section aria-labelledby="status-heading" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
           <h2 id="status-heading" className="font-semibold text-slate-900">Change status</h2>
@@ -185,9 +192,13 @@ async function StudentView({
         ) : (
           <ol className="mt-3 divide-y divide-slate-100">
             {detail.history.map((h) => {
-              const m = (h.metadata ?? {}) as { reason?: string; from?: string; to?: string; fields?: string[] };
+              const m = (h.metadata ?? {}) as { reason?: string; from?: string; to?: string; fields?: string[]; class?: string; term?: string; year?: string };
               const label =
-                h.action === "student.status_changed" && m.to
+                h.action === "enrollment.created" && m.class
+                  ? `Enrolled in ${m.class}${m.term ? ` · ${m.term} ${m.year ?? ""}` : ""}`
+                  : h.action === "enrollment.class_changed" && m.to
+                  ? `Moved from ${m.from} to ${m.to}`
+                  : h.action === "student.status_changed" && m.to
                   ? `Status: ${STUDENT_STATUS_LABEL[m.from as keyof typeof STUDENT_STATUS_LABEL] ?? m.from} → ${STUDENT_STATUS_LABEL[m.to as keyof typeof STUDENT_STATUS_LABEL] ?? m.to}`
                   : (EVENT_LABELS[h.action] ?? h.action);
               return (
