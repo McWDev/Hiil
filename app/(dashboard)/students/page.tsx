@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ChevronLeft, ChevronRight, GraduationCap, Search, UserPlus } from "lucide-react";
+import { ArrowRightLeft, ChevronLeft, ChevronRight, GraduationCap, Search, UserPlus } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
 import { scopeFor } from "@/src/modules/identity/rbac/policy";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@/src/modules/students/queries";
 import { STUDENT_STATUS_LABEL, studentName } from "@/src/modules/students/rules";
 import { studentStatuses, type StudentStatus } from "@/src/shared/db/schema";
-import { inputClass, primaryButton } from "@/src/shared/ui/form";
+import { inputClass, primaryButton, secondaryButton } from "@/src/shared/ui/form";
 import { StudentStatusBadge } from "./_components/student-status-badge";
 
 export const metadata: Metadata = { title: "Students · HAMS" };
@@ -46,11 +46,21 @@ export default function StudentsPage({ searchParams }: PageProps<"/students">) {
 
 async function RegisterButton() {
   const access = await requirePermission("students.view");
-  if ((await listRegistrationBranches(access)).length === 0) return null;
+  const register = (await listRegistrationBranches(access)).length > 0;
+  const transfers = scopeFor(access, "transfers.view");
   return (
-    <Link href="/students/new" className={primaryButton}>
-      <UserPlus aria-hidden className="h-4 w-4" /> Register student
-    </Link>
+    <div className="flex flex-wrap gap-2">
+      {(transfers === "all" || transfers.length > 0) && (
+        <Link href="/students/transfers" className={secondaryButton}>
+          <ArrowRightLeft aria-hidden className="h-4 w-4" /> Transfers
+        </Link>
+      )}
+      {register && (
+        <Link href="/students/new" className={primaryButton}>
+          <UserPlus aria-hidden className="h-4 w-4" /> Register student
+        </Link>
+      )}
+    </div>
   );
 }
 

@@ -15,6 +15,7 @@ import { institution } from "@/src/shared/config";
 import type { Permission } from "@/src/modules/identity/rbac/catalog";
 import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
 import { CHANGE_FIELD_LABEL, listPendingChanges } from "@/src/modules/branches/change-requests";
+import { listPendingTransfers, type TransferRow } from "@/src/modules/students/transfers";
 
 /**
  * Central dashboard (BR-06): per-branch figures and the branch filter.
@@ -174,13 +175,15 @@ export async function getBranchBreakdown(access: Access, only: string | null = n
 
 export type QueueItem = {
   key: string;
-  kind: "new-branch" | "activation" | "change";
+  kind: "new-branch" | "activation" | "change" | "transfer";
   href: string;
   name: string;
   at: Date;
   byName: string | null;
   /** For change requests: which details would change. */
   fields?: string[];
+  /** For transfers: "From → To". */
+  route?: string;
 };
 
 /**
@@ -188,7 +191,12 @@ export type QueueItem = {
  * activate, and change requests (BR-07). Oldest first; null if not an approver.
  */
 export async function getApprovalQueue(access: Access, limit = 6): Promise<{ total: number; items: QueueItem[] } | null> {
-  if (!canEverywhere(access, "branches.approve")) return null;
+  const branchApprover = canEverywhere(access, "branches.approve");
+  const transfers = await listPendingTransfers(access, limit);
+  if (!branchApprover) {
+    if (!transfers) return null;
+    return { total: transfers.total, items: transfers.items.map(transferItem) };
+  }
   const waiting = inArray(branches.status, ["PENDING_APPROVAL", "APPROVED"]);
   const [rows, [count], changes] = await Promise.all([
     db
@@ -224,8 +232,21 @@ export async function getApprovalQueue(access: Access, limit = 6): Promise<{ tot
       byName: c.requestedByName,
       fields: c.fields.map((f) => CHANGE_FIELD_LABEL[f].toLowerCase()),
     })),
+    ...(transfers?.items ?? []).map(transferItem),
   ]
     .sort((x, y) => x.at.getTime() - y.at.getTime())
     .slice(0, limit);
-  return { total: (count?.n ?? 0) + (changes?.total ?? 0), items };
+  return { total: (count?.n ?? 0) + (changes?.total ?? 0) + (transfers?.total ?? 0), items };
+}
+
+function transferItem(t: TransferRow): QueueItem {
+  return {
+    key: `t-${t.id}`,
+    kind: "transfer",
+    href: `/students/${t.studentId}`,
+    name: t.studentName,
+    at: t.requestedAt,
+    byName: t.requestedByName,
+    route: `${t.fromBranchName} → ${t.toBranchName}`,
+  };
 }

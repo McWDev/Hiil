@@ -430,6 +430,50 @@ export const studentEnrollments = pgTable(
   ],
 );
 
+/**
+ * Student transfers between branches (ST-07, WORKFLOWS §2). A branch requests, Main
+ * Center decides. Approval completes the move in one transaction: the student keeps
+ * their identity and history, the source enrollment is marked TRANSFERRED, and an
+ * optional destination class is opened. APPROVED is reserved for a future
+ * "destination confirms readiness" policy.
+ */
+export const transferStatuses = ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "COMPLETED"] as const;
+export type TransferStatus = (typeof transferStatuses)[number];
+
+export const studentTransfers = pgTable(
+  "student_transfers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => students.id),
+    fromBranchId: uuid("from_branch_id")
+      .notNull()
+      .references(() => branches.id),
+    toBranchId: uuid("to_branch_id")
+      .notNull()
+      .references(() => branches.id),
+    reason: text("reason").notNull(),
+    status: varchar("status", { length: 20, enum: transferStatuses }).notNull().default("PENDING"),
+    requestedBy: uuid("requested_by").references(() => appUsers.id, { onDelete: "set null" }),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    decisionBy: uuid("decision_by").references(() => appUsers.id, { onDelete: "set null" }),
+    decisionAt: timestamp("decision_at", { withTimezone: true }),
+    decisionReason: text("decision_reason"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** Enrollment closed at the source and opened at the destination (if any). */
+    fromEnrollmentId: uuid("from_enrollment_id").references(() => studentEnrollments.id),
+    toEnrollmentId: uuid("to_enrollment_id").references(() => studentEnrollments.id),
+  },
+  (t) => [
+    check("student_transfers_status_check", sql`${t.status} IN ('PENDING','APPROVED','REJECTED','CANCELLED','COMPLETED')`),
+    check("student_transfers_branches_check", sql`${t.fromBranchId} <> ${t.toBranchId}`),
+    uniqueIndex("uq_one_open_transfer_per_student").on(t.studentId).where(sql`${t.status} IN ('PENDING','APPROVED')`),
+    index("idx_transfers_status_date").on(t.status, t.requestedAt),
+    index("idx_transfers_student").on(t.studentId, t.requestedAt),
+  ],
+);
+
 export const feeCategories = pgTable("fee_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: varchar("code", { length: 40 }).notNull().unique(),

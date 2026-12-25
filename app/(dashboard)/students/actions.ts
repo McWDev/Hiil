@@ -12,6 +12,14 @@ import {
   type StudentFieldErrors,
 } from "@/src/modules/students/commands";
 import { STATUS_ACTION } from "@/src/modules/students/rules";
+import {
+  approveTransfer,
+  cancelTransfer,
+  rejectTransfer,
+  requestTransfer,
+  type TransferResult,
+} from "@/src/modules/students/transfers";
+import type { ActionState } from "@/src/shared/ui/action-form";
 import { studentStatuses, type StudentStatus } from "@/src/shared/db/schema";
 
 export type StudentFormState = {
@@ -72,4 +80,36 @@ export async function changeStudentStatusAction(studentId: string, _prev: Studen
   if (!result.ok) return { error: result.error, fieldErrors: result.fieldErrors, action: to };
   refresh();
   return { ok: true, message: `Status changed: ${STATUS_ACTION[to].label.toLowerCase()}.` };
+}
+
+/* Transfers (ST-07) ------------------------------------------------- */
+
+function transferDone(r: TransferResult, message: string): ActionState {
+  if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
+  revalidatePath("/students", "layout");
+  revalidatePath("/academics", "layout");
+  revalidatePath("/dashboard");
+  return { ok: true, message };
+}
+export async function requestTransferAction(studentId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  return transferDone(
+    await requestTransfer(a, studentId, { toBranchId: str(fd, "toBranchId", 40), reason: str(fd, "reason", 1000) }),
+    "Transfer requested. Main Center will decide.",
+  );
+}
+export async function cancelTransferAction(transferId: string) {
+  const a = await requireAccess();
+  return transferDone(await cancelTransfer(a, transferId), "Transfer request withdrawn.");
+}
+export async function approveTransferAction(transferId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  return transferDone(
+    await approveTransfer(a, transferId, { reason: str(fd, "reason", 1000), placement: str(fd, "placement", 80) }),
+    "Transfer approved. The student now belongs to the new branch.",
+  );
+}
+export async function rejectTransferAction(transferId: string, _p: ActionState, fd: FormData) {
+  const a = await requireAccess();
+  return transferDone(await rejectTransfer(a, transferId, str(fd, "reason", 1000)), "Transfer rejected.");
 }

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import {
   Activity,
   ArrowRight,
+  ArrowRightLeft,
   FilePenLine,
   Inbox,
   Building2,
@@ -330,6 +331,10 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "student.registered": { label: "Student registered", icon: GraduationCap, tone: "indigo" },
   "student.updated": { label: "Student profile updated", icon: GraduationCap, tone: "slate" },
   "student.status_changed": { label: "Student status changed", icon: GraduationCap, tone: "amber" },
+  "student.transferred": { label: "Student transferred", icon: ArrowRightLeft, tone: "indigo" },
+  "transfer.requested": { label: "Transfer requested", icon: ArrowRightLeft, tone: "slate" },
+  "transfer.rejected": { label: "Transfer rejected", icon: ArrowRightLeft, tone: "amber" },
+  "transfer.cancelled": { label: "Transfer withdrawn", icon: ArrowRightLeft, tone: "slate" },
 };
 
 function timeAgo(ageSeconds: number): string {
@@ -578,7 +583,7 @@ async function ApprovalQueue() {
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="queue-heading" className="font-semibold text-slate-900">Waiting for you</h2>
         {queue.total > queue.items.length && (
-          <Link href="/branches" className="text-sm font-medium text-sky-800 underline">
+          <Link href={queue.items.every((q) => q.kind === "transfer") ? "/students/transfers" : "/branches"} className="text-sm font-medium text-sky-800 underline">
             All {queue.total}
           </Link>
         )}
@@ -592,9 +597,11 @@ async function ApprovalQueue() {
           {queue.items.map((q) => (
             <li key={q.key}>
               <Link href={q.href} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white">
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${q.kind === "change" ? "bg-violet-100" : "bg-sky-100"}`}>
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${q.kind === "change" ? "bg-violet-100" : q.kind === "transfer" ? "bg-indigo-100" : "bg-sky-100"}`}>
                   {q.kind === "change" ? (
                     <FilePenLine aria-hidden className="h-4 w-4 text-violet-700" />
+                  ) : q.kind === "transfer" ? (
+                    <ArrowRightLeft aria-hidden className="h-4 w-4 text-indigo-700" />
                   ) : (
                     <Building2 aria-hidden className="h-4 w-4 text-sky-700" />
                   )}
@@ -606,6 +613,8 @@ async function ApprovalQueue() {
                       ? "Approved · ready to activate"
                       : q.kind === "change"
                         ? `Change: ${q.fields?.join(", ")}`
+                        : q.kind === "transfer"
+                        ? `Transfer: ${q.route}`
                         : "New branch · needs a decision"}
                     {q.byName ? ` · from ${q.byName}` : ""}
                   </span>

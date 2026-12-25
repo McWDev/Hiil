@@ -12,6 +12,7 @@ import { changeStudentStatusAction, updateStudentAction } from "../actions";
 import { StudentForm } from "../_components/student-form";
 import { StudentStatusBadge } from "../_components/student-status-badge";
 import { StudentClass } from "../_components/student-class";
+import { StudentTransfer } from "../_components/student-transfer";
 
 export const metadata: Metadata = { title: "Student · HAMS" };
 
@@ -53,6 +54,9 @@ const EVENT_LABELS: Record<string, string> = {
   "enrollment.class_changed": "Moved to another class",
   "enrollment.completed": "Enrollment completed",
   "enrollment.cancelled": "Enrollment cancelled",
+  "transfer.requested": "Transfer requested",
+  "transfer.rejected": "Transfer rejected",
+  "transfer.cancelled": "Transfer request withdrawn",
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -142,6 +146,8 @@ async function StudentView({
 
       <StudentClass access={access} studentId={s.id} studentStatus={s.status} branch={branch} />
 
+      <StudentTransfer access={access} studentId={s.id} studentStatus={s.status} branch={branch} />
+
       {detail.statusChanges.length > 0 && (
         <section aria-labelledby="status-heading" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
           <h2 id="status-heading" className="font-semibold text-slate-900">Change status</h2>
@@ -196,6 +202,10 @@ async function StudentView({
               const label =
                 h.action === "enrollment.created" && m.class
                   ? `Enrolled in ${m.class}${m.term ? ` · ${m.term} ${m.year ?? ""}` : ""}`
+                  : h.action === "student.transferred" && m.to
+                  ? `Transferred from ${m.from} to ${m.to}${m.class ? ` · placed in ${m.class}` : ""}`
+                  : h.action === "transfer.requested" && m.to
+                  ? `Transfer to ${m.to} requested`
                   : h.action === "enrollment.class_changed" && m.to
                   ? `Moved from ${m.from} to ${m.to}`
                   : h.action === "student.status_changed" && m.to

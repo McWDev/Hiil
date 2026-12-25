@@ -98,13 +98,33 @@ branches, depending on their role:
 - **Possible duplicates** (same name and date of birth anywhere in the
   institution) must be confirmed before registering. A branch is told that a
   match exists, but not who it is in another branch.
-- **Owning branch** is fixed at registration. Only the transfer workflow
-  (phase 8) will move a student.
+- **Owning branch** is fixed at registration. Only an approved transfer moves a student.
 - **Search** by name, student number, guardian or phone. Branch staff see their
   own branches’ students; Main Center searches the whole institution and can filter by branch.
 - **Status**: active, inactive, graduated (final) or withdrawn, always with a reason.
-  *Transferred* is set only by a transfer. Students in a suspended branch are read-only.
+  Students in a suspended branch are read-only.
 - The audit trail records which fields changed, never the personal values.
+
+### Transfers (ST-07, ST-08)
+
+- The student's branch (Branch Admin or Academic Manager) **requests** a transfer
+  from the student page: pick an active destination branch and give a reason.
+  - Only active students in an active branch can be transferred.
+  - A student can have only one transfer waiting at a time.
+- **Main Center decides.** The request appears in the dashboard's "Waiting for you"
+  list and on the student page.
+  - **Approve**: the student moves at once and keeps the same record, number and
+    history. Their current class ends (marked *transferred*). They can be placed in
+    a class of the new branch in the same step.
+  - **Reject**: a reason is required, and the student stays where they are.
+  - A decision is final; it can't be changed afterwards.
+- The asking branch (or Main Center) can **withdraw** a request before it is decided.
+  A request is also withdrawn automatically when:
+  - the student stops being active, or
+  - the destination branch is archived.
+- **Transfers** (`/students/transfers`) lists the requests a user can see: Main Center
+  sees all of them, and a branch sees those leaving or arriving at it. After a move,
+  the old branch keeps the transfer record but can no longer open the student.
 
 ## Academics
 

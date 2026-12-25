@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/src/shared/db/client";
-import { branchChangeRequests, branches, staff, studentEnrollments, students, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
+import { branchChangeRequests, branches, staff, studentEnrollments, studentTransfers, students, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
 import { recordAudit } from "@/src/shared/audit/audit";
 import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
 import { canEditBranch, canViewBranch } from "./queries";
@@ -194,6 +194,11 @@ export async function transitionBranch(
         .update(branchChangeRequests)
         .set({ status: "CANCELLED", decidedAt: sql`now()`, decidedBy: access.user.id, decisionReason: "Branch archived" })
         .where(and(eq(branchChangeRequests.branchId, branchId), eq(branchChangeRequests.status, "PENDING")));
+      // Students can no longer move into it. (Moving out is blocked above while it has active students.)
+      await tx
+        .update(studentTransfers)
+        .set({ status: "CANCELLED", decisionAt: sql`now()`, decisionBy: access.user.id, decisionReason: "Destination branch archived" })
+        .where(and(eq(studentTransfers.toBranchId, branchId), inArray(studentTransfers.status, ["PENDING", "APPROVED"])));
     }
 
     const decision = action === "approve" || action === "reject";
