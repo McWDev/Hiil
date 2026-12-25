@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAccess } from "@/src/modules/identity/rbac/access";
-import { createBranch, transitionBranch, updateBranchDetails, type BranchFieldErrors } from "@/src/modules/branches/commands";
+import { createBranch, deleteBranch, transitionBranch, updateBranchDetails, type BranchFieldErrors } from "@/src/modules/branches/commands";
 import { BRANCH_ACTIONS, TRANSITIONS, type BranchAction } from "@/src/modules/branches/lifecycle";
 import { cancelBranchChange, decideBranchChange, requestBranchChange } from "@/src/modules/branches/change-requests";
 
@@ -82,4 +82,12 @@ export async function cancelChangeAction(requestId: string): Promise<BranchFormS
   if (!result.ok) return { error: result.error };
   refresh();
   return { ok: true, message: "Change request cancelled." };
+}
+
+export async function deleteBranchAction(branchId: string, code: string, _prev: BranchFormState, fd: FormData): Promise<BranchFormState> {
+  const access = await requireAccess();
+  const result = await deleteBranch(access, branchId, str(fd, "reason"));
+  if (!result.ok) return { error: result.error, fieldErrors: result.fieldErrors };
+  refresh();
+  redirect(`/branches?deleted=${encodeURIComponent(code)}`);
 }

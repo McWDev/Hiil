@@ -338,7 +338,7 @@ function transferQuery() {
       studentId: students.id,
       studentNumber: students.studentNumber,
       studentBranchId: students.branchId,
-      studentName: sql<string>`${students.firstName} || ' ' || ${students.lastName}`,
+      studentName: students.fullName,
       fromBranchId: studentTransfers.fromBranchId,
       fromBranchName: fromB.name,
       toBranchId: studentTransfers.toBranchId,

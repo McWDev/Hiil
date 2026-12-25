@@ -2,9 +2,21 @@ import "server-only";
 import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/src/shared/db/client";
-import { branchChangeRequests, branches, staff, studentEnrollments, studentTransfers, students, userBranchScopes, type BranchStatus } from "@/src/shared/db/schema";
+import {
+  branchChangeRequests,
+  branches,
+  classSections,
+  payments,
+  staff,
+  studentCharges,
+  studentEnrollments,
+  studentTransfers,
+  students,
+  userBranchScopes,
+  type BranchStatus,
+} from "@/src/shared/db/schema";
 import { recordAudit } from "@/src/shared/audit/audit";
-import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
+import { canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
 import { canEditBranch, canViewBranch } from "./queries";
 import { BRANCH_CODE_PATTERN, TRANSITIONS, canTransition, type BranchAction } from "./lifecycle";
 
@@ -67,7 +79,8 @@ export async function createBranch(
   access: Access,
   input: BranchDetailsInput & { code: string },
 ): Promise<BranchResult<{ branchId: string; status: BranchStatus }>> {
-  if (!can(access, "branches.create")) return fail("You do not have permission to create branches.");
+  // Only Main Center admins create branches, and a new branch opens at once (no approval step).
+  if (!canEverywhere(access, "branches.create")) return fail("You do not have permission to create branches. Only Main Center admins can.");
   const details = DetailsSchema.safeParse(input);
   const code = CodeSchema.safeParse(input.code);
   if (!details.success || !code.success) {
@@ -86,22 +99,21 @@ export async function createBranch(
       const [taken] = await tx.select({ id: branches.id }).from(branches).where(eq(branches.code, code.data)).limit(1);
       if (taken) return { ok: false, fieldErrors: { code: ["This code is already in use or was used before. Codes are never reused."] } } as const;
 
-      // A Main Center approver creating a branch is the decision itself: it opens straight away.
-      const direct = canEverywhere(access, "branches.approve");
       const [branch] = await tx
         .insert(branches)
         .values({
           code: code.data,
           ...details.data,
           submittedBy: access.user.id,
-          ...(direct
-            ? { status: "ACTIVE" as const, decidedAt: sql`now()`, decidedBy: access.user.id, activatedAt: sql`now()` }
-            : { status: "PENDING_APPROVAL" as const }),
+          status: "ACTIVE",
+          decidedAt: sql`now()`,
+          decidedBy: access.user.id,
+          activatedAt: sql`now()`,
         })
         .returning({ id: branches.id, status: branches.status });
       await recordAudit(
         {
-          action: direct ? "branch.created" : "branch.submitted",
+          action: "branch.created",
           entityType: "branch",
           entityId: branch!.id,
           branchId: branch!.id,
@@ -251,4 +263,73 @@ async function archiveBlockers(tx: Tx, branchId: string): Promise<string[]> {
   if (enrolled) out.push(`${enrolled} active enrollment${enrolled === 1 ? "" : "s"}`);
   if (employed) out.push(`${employed} staff record${employed === 1 ? "" : "s"}`);
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Delete (a branch that was never used)                              */
+/* ------------------------------------------------------------------ */
+
+const USE_LABEL = {
+  students: ["student", "students"],
+  classes: ["class", "classes"],
+  enrollments: ["class enrollment", "class enrollments"],
+  staff: ["staff record", "staff records"],
+  people: ["assigned user", "assigned users"],
+  transfers: ["student transfer", "student transfers"],
+  changes: ["change request", "change requests"],
+  charges: ["fee charge", "fee charges"],
+  payments: ["payment", "payments"],
+} as const;
+
+/** Everything that refers to the branch, counted in one statement. */
+export async function branchUsage(tx: Tx | typeof db, branchId: string): Promise<string[]> {
+  const n = (table: SQL, where: SQL) => sql<number>`(select count(*) from ${table} where ${where})::int`;
+  const [row] = await tx
+    .select({
+      students: n(sql`${students}`, eq(students.branchId, branchId)),
+      classes: n(sql`${classSections}`, eq(classSections.branchId, branchId)),
+      enrollments: n(sql`${studentEnrollments}`, eq(studentEnrollments.branchId, branchId)),
+      staff: n(sql`${staff}`, eq(staff.branchId, branchId)),
+      people: n(sql`${userBranchScopes}`, eq(userBranchScopes.branchId, branchId)),
+      transfers: n(sql`${studentTransfers}`, sql`${studentTransfers.fromBranchId} = ${branchId} or ${studentTransfers.toBranchId} = ${branchId}`),
+      changes: n(sql`${branchChangeRequests}`, eq(branchChangeRequests.branchId, branchId)),
+      charges: n(sql`${studentCharges}`, eq(studentCharges.branchId, branchId)),
+      payments: n(sql`${payments}`, eq(payments.branchId, branchId)),
+    })
+    .from(sql`(select 1) as one`);
+  return (Object.keys(USE_LABEL) as (keyof typeof USE_LABEL)[])
+    .filter((k) => (row?.[k] ?? 0) > 0)
+    .map((k) => `${row![k]} ${USE_LABEL[k][row![k] === 1 ? 0 : 1]}`);
+}
+
+/**
+ * Removes a branch that is no longer needed. Only a branch that was never used can
+ * go: anything with students, classes, staff, users or history is archived instead,
+ * so no record loses its branch. The audit trail keeps a "branch.deleted" entry.
+ */
+export async function deleteBranch(access: Access, branchId: string, reason: string): Promise<BranchResult> {
+  const note = reason.trim().slice(0, 1000);
+  if (!canEverywhere(access, "branches.create")) return fail("Only Main Center admins can delete branches.");
+  if (!/^[0-9a-f-]{36}$/i.test(branchId)) return fail("This branch does not exist.");
+  if (!note) return { ok: false, fieldErrors: { reason: ["Say why the branch is being deleted."] } };
+
+  return db.transaction(async (tx) => {
+    const [b] = await tx.select().from(branches).where(eq(branches.id, branchId)).for("update");
+    if (!b) return fail("This branch does not exist.");
+    const used = await branchUsage(tx, branchId);
+    if (used.length) return fail(`This branch has been used (${used.join(", ")}), so it cannot be deleted. Archive it instead.`);
+    await recordAudit(
+      {
+        action: "branch.deleted",
+        entityType: "branch",
+        entityId: branchId,
+        branchId: null,
+        actorUserId: access.user.id,
+        metadata: { code: b.code, name: b.name, status: b.status, reason: note },
+      },
+      tx,
+    );
+    await tx.delete(branches).where(eq(branches.id, branchId));
+    return { ok: true } as const;
+  });
 }

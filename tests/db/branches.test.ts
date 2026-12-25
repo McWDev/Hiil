@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/src/shared/db/client";
-import { auditLogs, branches, userBranchScopes } from "@/src/shared/db/schema";
+import { auditLogs, branches, students, userBranchScopes } from "@/src/shared/db/schema";
 import { loadAccess } from "@/src/modules/identity/rbac/access";
 import { can, type Access } from "@/src/modules/identity/rbac/policy";
-import { createBranch, transitionBranch, updateBranchDetails } from "@/src/modules/branches/commands";
+import { branchUsage, createBranch, deleteBranch, transitionBranch, updateBranchDetails } from "@/src/modules/branches/commands";
 import { getBranchDetail, listBranches } from "@/src/modules/branches/queries";
 import { uid, userFixtures } from "../support/db-fixtures";
 
@@ -26,10 +26,17 @@ async function submit(actor: Access, over: Partial<typeof details & { code: stri
   return r;
 }
 
-async function newBranch(actor: Access = as.requester) {
-  const r = await submit(actor);
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return r.branchId;
+/**
+ * A branch waiting for a decision. New branches no longer start this way (Main Center
+ * creates them active); this is a branch left over from the old approval flow.
+ */
+async function newBranch() {
+  const [b] = await db
+    .insert(branches)
+    .values({ code: code(), ...details, requestedStartDate: null, email: null, status: "PENDING_APPROVAL", submittedBy: ids.requester, submittedAt: new Date() })
+    .returning({ id: branches.id });
+  branchIds.push(b!.id);
+  return b!.id;
 }
 
 const status = async (id: string) => (await db.select({ s: branches.status }).from(branches).where(eq(branches.id, id)))[0]!.s;
@@ -80,28 +87,27 @@ describe("creating a branch", () => {
     expect(d!.history.map((h) => h.action)).toEqual(["branch.created"]);
   });
 
-  it("a Branch Admin request starts pending and is audited", async () => {
-    const r = await submit(as.requester, { code: code().toLowerCase() });
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    const [b] = await db.select().from(branches).where(eq(branches.id, r.branchId));
-    expect(b!.status).toBe("PENDING_APPROVAL");
-    expect(b!.submittedBy).toBe(ids.requester);
+  it("only Main Center admins create branches: a Branch Admin cannot", async () => {
+    const r = await submit(as.requester);
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Only Main Center admins") });
+    const lower = await submit(as.mca, { code: code().toLowerCase() });
+    if (!lower.ok) throw new Error(JSON.stringify(lower));
+    const [b] = await db.select().from(branches).where(eq(branches.id, lower.branchId));
     expect(b!.code).toBe(b!.code.toUpperCase());
-    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, r.branchId), eq(auditLogs.action, "branch.submitted")));
+    const audit = await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, lower.branchId), eq(auditLogs.action, "branch.created")));
     expect(audit).toHaveLength(1);
   });
 
   it("never reuses a code", async () => {
     const c = code();
-    expect((await submit(as.requester, { code: c })).ok).toBe(true);
+    expect((await submit(as.mca, { code: c })).ok).toBe(true);
     const again = await submit(as.mca, { code: c });
     expect(again.ok).toBe(false);
     expect(!again.ok && "fieldErrors" in again && again.fieldErrors?.code).toBeTruthy();
   });
 
   it("validates the fields", async () => {
-    const r = await submit(as.requester, { code: "a", name: "", email: "nope" });
+    const r = await submit(as.mca, { code: "a", name: "", email: "nope" });
     expect(r.ok).toBe(false);
     if (r.ok || !("fieldErrors" in r)) throw new Error("expected field errors");
     expect(Object.keys(r.fieldErrors ?? {}).sort()).toEqual(["code", "email", "name"]);
@@ -132,7 +138,6 @@ describe("decisions", () => {
       "branch.suspended",
       "branch.activated",
       "branch.approved",
-      "branch.submitted",
     ]);
     expect((d!.history[1]!.metadata as { reason: string }).reason).toBe("Unpaid rent");
   });
@@ -176,17 +181,17 @@ describe("decisions", () => {
 });
 
 describe("visibility and editing", () => {
-  it("the requester sees their own request; other branch staff do not", async () => {
-    const id = await newBranch(as.requester);
+  it("the requester still sees their old request; other branch staff do not", async () => {
+    const id = await newBranch();
     expect(await getBranchDetail(as.requester, id)).not.toBeNull();
     expect(await getBranchDetail(as.ba, id)).toBeNull();
     expect((await listBranches(as.ba, {})).map((b) => b.id)).not.toContain(id);
     expect((await listBranches(as.mca, {})).map((b) => b.id)).toContain(id);
   });
 
-  it("the requester may edit only while pending; Main Center may edit later", async () => {
-    const id = await newBranch(as.requester);
-    expect(await updateBranchDetails(as.requester, id, { ...details, name: "Renamed" })).toMatchObject({ ok: true, changed: true });
+  it("only Main Center edits branch details; the old requester no longer can", async () => {
+    const id = await newBranch();
+    expect((await updateBranchDetails(as.requester, id, { ...details, name: "Renamed" })).ok).toBe(false);
     await transitionBranch(as.mca, id, "approve", null);
     expect((await updateBranchDetails(as.requester, id, { ...details, name: "Again" })).ok).toBe(false);
     expect((await updateBranchDetails(as.mca, id, { ...details, name: "By MC" })).ok).toBe(true);
@@ -196,7 +201,7 @@ describe("visibility and editing", () => {
 
 describe("access follows branch status", () => {
   it("only active and suspended branches grant working access", async () => {
-    const id = await newBranch(as.requester);
+    const id = await newBranch();
     const teacher = { id: ids.teacher, username: as.teacher.user.username, fullName: "T", isMainCenter: false };
     await db.delete(userBranchScopes).where(eq(userBranchScopes.userId, ids.teacher));
     await fx.assignBranch(ids.teacher, id);
@@ -208,5 +213,39 @@ describe("access follows branch status", () => {
     expect(can(await accessOf(teacher), "students.view", id)).toBe(true);
     await transitionBranch(as.mca, id, "suspend", "Inspection");
     expect(can(await accessOf(teacher), "students.view", id)).toBe(true); // read access stays
+  });
+});
+
+describe("deleting a branch", () => {
+  it("Main Center deletes a branch that was never used; the audit trail keeps it", async () => {
+    const r = await submit(as.mca);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(await branchUsage(db, r.branchId)).toEqual([]);
+    expect((await deleteBranch(as.ba, r.branchId, "Mistake")).ok).toBe(false); // Branch Admin
+    const noReason = await deleteBranch(as.mca, r.branchId, " ");
+    expect(!noReason.ok && noReason.fieldErrors?.reason).toBeTruthy();
+
+    expect((await deleteBranch(as.mca, r.branchId, "Created by mistake")).ok).toBe(true);
+    expect(await db.select().from(branches).where(eq(branches.id, r.branchId))).toHaveLength(0);
+    const audit = await db.select().from(auditLogs).where(eq(auditLogs.entityId, r.branchId));
+    // The creation entry survives (unlinked) and the deletion is recorded with its code and reason.
+    expect(audit.map((a) => a.action).sort()).toEqual(["branch.created", "branch.deleted"]);
+    expect(audit.every((a) => a.branchId === null)).toBe(true);
+    expect(audit.find((a) => a.action === "branch.deleted")!.metadata).toMatchObject({ reason: "Created by mistake", name: "Test branch" });
+    await db.delete(auditLogs).where(eq(auditLogs.entityId, r.branchId));
+    expect(await deleteBranch(as.mca, r.branchId, "Again")).toMatchObject({ ok: false, error: "This branch does not exist." });
+  });
+
+  it("refuses a branch that has been used, pointing to archive", async () => {
+    const r = await submit(as.mca);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const [s] = await db.insert(students).values({ studentNumber: `ZZT-${uid()}`, branchId: r.branchId, fullName: "Zz Used" }).returning();
+    await fx.assignBranch(ids.teacher, r.branchId);
+    const used = await deleteBranch(as.mca, r.branchId, "No longer needed");
+    expect(used).toMatchObject({ ok: false, error: expect.stringContaining("Archive it instead") });
+    expect(!used.ok && used.error).toContain("1 student,");
+    expect(!used.ok && used.error).toContain("1 assigned user");
+    await db.delete(students).where(eq(students.id, s!.id));
+    await db.delete(userBranchScopes).where(eq(userBranchScopes.branchId, r.branchId));
   });
 });

@@ -133,7 +133,6 @@ export const ROLES: readonly RoleDefinition[] = [
     scope: "BRANCH",
     permissions: [
       "branches.view",
-      "branches.create",
       "branches.changes.request",
       "students.view",
       "students.create",

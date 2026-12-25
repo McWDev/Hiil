@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/src/shared/db/client";
-import { appUsers, auditLogs, branches, students, type BranchStatus, type StudentStatus } from "@/src/shared/db/schema";
+import { appUsers, auditLogs, branches, studentPhotos, students, type BranchStatus, type StudentStatus } from "@/src/shared/db/schema";
 import { can, canOperate, scopeFor, type Access } from "@/src/modules/identity/rbac/policy";
 import { STATUS_CHANGES } from "./rules";
 
@@ -52,9 +52,7 @@ export const PAGE_SIZE = 25;
 export type StudentListItem = {
   id: string;
   studentNumber: string;
-  firstName: string;
-  middleName: string | null;
-  lastName: string;
+  fullName: string;
   status: StudentStatus;
   guardianName: string | null;
   guardianPhone: string | null;
@@ -78,8 +76,7 @@ export async function listStudents(access: Access, f: StudentFilters = {}): Prom
     like
       ? or(
           ilike(students.studentNumber, `${q!.replace(/[\\%_]/g, (c) => `\\${c}`)}%`),
-          ilike(sql`${students.firstName} || ' ' || coalesce(${students.middleName} || ' ', '') || ${students.lastName}`, like),
-          ilike(sql`${students.firstName} || ' ' || ${students.lastName}`, like),
+          ilike(students.fullName, like),
           ilike(students.guardianName, like),
           digits.length >= 4 ? ilike(sql`regexp_replace(coalesce(${students.phone}, ''), '\\D', '', 'g')`, `%${digits}%`) : undefined,
           digits.length >= 4 ? ilike(sql`regexp_replace(coalesce(${students.guardianPhone}, ''), '\\D', '', 'g')`, `%${digits}%`) : undefined,
@@ -92,9 +89,7 @@ export async function listStudents(access: Access, f: StudentFilters = {}): Prom
       .select({
         id: students.id,
         studentNumber: students.studentNumber,
-        firstName: students.firstName,
-        middleName: students.middleName,
-        lastName: students.lastName,
+        fullName: students.fullName,
         status: students.status,
         guardianName: students.guardianName,
         guardianPhone: students.guardianPhone,
@@ -126,6 +121,8 @@ export async function countStudentsByStatus(access: Access, branchId?: string): 
 
 export type StudentDetail = {
   student: typeof students.$inferSelect & { createdByName: string | null };
+  /** Set when a photo exists: changes with each new photo (cache-busting). */
+  photoVersion: string | null;
   branch: { id: string; code: string; name: string; status: BranchStatus };
   /** May change profile fields (branch must be Active). */
   canUpdate: boolean;
@@ -140,6 +137,7 @@ export async function getStudentDetail(access: Access, id: string): Promise<Stud
     .select({
       student: students,
       createdByName: sql<string | null>`(select full_name from ${appUsers} u where u.id = ${students.createdBy})`,
+      photoVersion: sql<string | null>`(select extract(epoch from p.updated_at)::bigint::text from ${studentPhotos} p where p.student_id = "students"."id")`,
       branch: { id: branches.id, code: branches.code, name: branches.name, status: branches.status },
     })
     .from(students)
@@ -163,9 +161,23 @@ export async function getStudentDetail(access: Access, id: string): Promise<Stud
 
   return {
     student: { ...row.student, createdByName: row.createdByName },
+    photoVersion: row.photoVersion,
     branch: row.branch,
     canUpdate,
     statusChanges: canUpdate ? [...STATUS_CHANGES[row.student.status]] : [],
     history,
   };
+}
+
+/**
+ * A suggested Student ID for the registration form: this year's highest
+ * "YYYY-NNNNN" ID plus one. Staff may keep it or type their own; uniqueness is
+ * checked when the student is saved.
+ */
+export async function peekNextStudentNumber(): Promise<string> {
+  const { rows } = await db.execute<{ next: string }>(sql`
+    select to_char(now(), 'YYYY') || '-' || lpad((coalesce(max(substring(${students.studentNumber} from 6)::bigint), 0) + 1)::text, 5, '0') as next
+    from ${students}
+    where ${students.studentNumber} ~ ('^' || to_char(now(), 'YYYY') || '-[0-9]{5,15}$')`);
+  return rows[0]!.next;
 }

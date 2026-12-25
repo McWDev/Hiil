@@ -11,6 +11,7 @@ import {
   type ProfileInput,
   type StudentFieldErrors,
 } from "@/src/modules/students/commands";
+import { readPhoto } from "@/src/modules/students/photo";
 import { STATUS_ACTION } from "@/src/modules/students/rules";
 import {
   approveTransfer,
@@ -36,11 +37,15 @@ export type StudentFormState = {
 
 const str = (fd: FormData, key: string, max = 500) => String(fd.get(key) ?? "").slice(0, max);
 const profile = (fd: FormData): ProfileInput => ({
-  firstName: str(fd, "firstName"),
-  middleName: str(fd, "middleName"),
-  lastName: str(fd, "lastName"),
+  studentNumber: str(fd, "studentNumber", 60),
+  fullName: str(fd, "fullName", 300),
   dateOfBirth: str(fd, "dateOfBirth"),
+  placeOfBirth: str(fd, "placeOfBirth"),
   gender: str(fd, "gender") as ProfileInput["gender"],
+  bloodType: str(fd, "bloodType", 20) as ProfileInput["bloodType"],
+  educationLevel: str(fd, "educationLevel", 40) as ProfileInput["educationLevel"],
+  orphanStatus: str(fd, "orphanStatus", 40) as ProfileInput["orphanStatus"],
+  previousSchool: str(fd, "previousSchool", 300),
   phone: str(fd, "phone"),
   email: str(fd, "email"),
   address: str(fd, "address"),
@@ -57,7 +62,9 @@ const refresh = () => {
 export async function registerStudentAction(_prev: StudentFormState, fd: FormData): Promise<StudentFormState> {
   const access = await requireAccess();
   const input = { ...profile(fd), branchId: str(fd, "branchId", 40) };
-  const result = await registerStudent(access, input, { confirmDuplicate: fd.get("confirmDuplicate") === "1" });
+  const photo = await readPhoto(fd.get("photo"));
+  if (photo && "error" in photo) return { fieldErrors: { photo: [photo.error] }, values: input };
+  const result = await registerStudent(access, input, { confirmDuplicate: fd.get("confirmDuplicate") === "1", photo });
   if (!result.ok) return { error: result.error, fieldErrors: result.fieldErrors, duplicate: result.duplicate, values: input };
   refresh();
   redirect(`/students/${result.studentId}?registered=1`);
@@ -66,7 +73,9 @@ export async function registerStudentAction(_prev: StudentFormState, fd: FormDat
 export async function updateStudentAction(studentId: string, _prev: StudentFormState, fd: FormData): Promise<StudentFormState> {
   const access = await requireAccess();
   const input = profile(fd);
-  const result = await updateStudent(access, studentId, input);
+  const photo = await readPhoto(fd.get("photo"));
+  if (photo && "error" in photo) return { fieldErrors: { photo: [photo.error] }, values: input };
+  const result = await updateStudent(access, studentId, input, { photo, removePhoto: fd.get("removePhoto") === "1" });
   if (!result.ok) return { error: result.error, fieldErrors: result.fieldErrors, values: input };
   refresh();
   return { ok: true, message: result.changed ? "Profile saved." : "Nothing changed." };

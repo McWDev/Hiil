@@ -110,7 +110,7 @@ async function ClassView({
                   <tr key={r.enrollmentId}>
                     <td className="px-5 py-2.5 sm:px-6">
                       <Link href={`/students/${r.studentId}`} className="font-medium text-sky-800 hover:underline">
-                        {r.firstName} {r.lastName}
+                        {r.fullName}
                       </Link>
                     </td>
                     <td className="px-3 py-2.5 font-mono text-xs text-slate-600">{r.studentNumber}</td>
@@ -164,7 +164,7 @@ async function ClassView({
                         <li key={s.id}>
                           <label className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5 text-sm hover:bg-sky-50">
                             <input type="checkbox" name="studentId" value={s.id} className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
-                            <span className="text-slate-900">{s.firstName} {s.lastName}</span>
+                            <span className="text-slate-900">{s.fullName}</span>
                             <span className="ml-auto font-mono text-xs text-slate-500">{s.studentNumber}</span>
                           </label>
                         </li>

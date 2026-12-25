@@ -6,7 +6,18 @@ import { ArrowLeft, CircleCheck, GraduationCap, Info, Pencil } from "lucide-reac
 import { requirePermission } from "@/src/modules/identity/rbac/access";
 import { can } from "@/src/modules/identity/rbac/policy";
 import { getStudentDetail } from "@/src/modules/students/queries";
-import { GENDER_LABEL, STATUS_ACTION, STUDENT_STATUS_LABEL, studentName, type Gender } from "@/src/modules/students/rules";
+import {
+  BLOOD_TYPE_LABEL,
+  EDUCATION_LEVEL_LABEL,
+  GENDER_LABEL,
+  ORPHAN_STATUS_LABEL,
+  STATUS_ACTION,
+  STUDENT_STATUS_LABEL,
+  ageOn,
+  labelOf,
+  studentName,
+  type Gender,
+} from "@/src/modules/students/rules";
 import { DecisionForm } from "@/src/shared/ui/decision-form";
 import { changeStudentStatusAction, updateStudentAction } from "../actions";
 import { StudentForm } from "../_components/student-form";
@@ -37,13 +48,10 @@ const fmt = (d: Date | string | null, withTime = false) =>
       ) + (withTime ? " UTC" : "")
     : null;
 
-/** Age in whole years on the given ISO day. */
+/** "12 years" on the given ISO day. */
 function age(dob: string | null, today: string): string | null {
-  if (!dob) return null;
-  const [y, m, d] = dob.split("-").map(Number) as [number, number, number];
-  const [ty, tm, td] = today.split("-").map(Number) as [number, number, number];
-  const years = ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
-  return years >= 0 ? `${years} years` : null;
+  const years = ageOn(dob, today);
+  return years === null ? null : `${years} year${years === 1 ? "" : "s"}`;
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -60,9 +68,13 @@ const EVENT_LABELS: Record<string, string> = {
 };
 
 const FIELD_LABELS: Record<string, string> = {
-  firstName: "first name",
-  middleName: "middle name",
-  lastName: "last name",
+  fullName: "full name",
+  placeOfBirth: "place of birth",
+  bloodType: "blood type",
+  educationLevel: "education level",
+  orphanStatus: "orphan status",
+  previousSchool: "previous school",
+  photo: "photo",
   dateOfBirth: "date of birth",
   gender: "gender",
   phone: "phone",
@@ -102,9 +114,18 @@ async function StudentView({
       <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
-            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
-              <GraduationCap aria-hidden className="h-6 w-6" />
-            </span>
+            {detail.photoVersion ? (
+              // eslint-disable-next-line @next/next/no-img-element -- private, per-user image: not for the image optimiser
+              <img
+                src={`/students/${s.id}/photo?v=${detail.photoVersion}`}
+                alt={`Photo of ${studentName(s)}`}
+                className="h-20 w-20 rounded-xl object-cover ring-1 ring-slate-200"
+              />
+            ) : (
+              <span className="flex h-20 w-20 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                <GraduationCap aria-hidden className="h-8 w-8" />
+              </span>
+            )}
             <div>
               <h1 className="text-xl font-semibold text-slate-900">{studentName(s)}</h1>
               <p className="text-sm text-slate-500">
@@ -123,10 +144,14 @@ async function StudentView({
           </p>
         )}
 
-        <div className="mt-5 grid gap-6 border-t border-slate-100 pt-5 lg:grid-cols-3">
+        <div className="mt-5 grid gap-6 border-t border-slate-100 pt-5 sm:grid-cols-2 xl:grid-cols-4">
           <Group title="Student">
-            <Item label="Date of birth" value={s.dateOfBirth ? `${fmt(s.dateOfBirth)} · ${age(s.dateOfBirth, today) ?? ""}` : null} />
+            <Item label="Date of birth" value={fmt(s.dateOfBirth)} />
+            <Item label="Age" value={age(s.dateOfBirth, today)} />
+            <Item label="Place of birth" value={s.placeOfBirth} />
             <Item label="Gender" value={s.gender ? (GENDER_LABEL[s.gender as Gender] ?? s.gender) : null} />
+            <Item label="Blood type" value={labelOf(BLOOD_TYPE_LABEL, s.bloodType)} />
+            <Item label="Orphan status" value={labelOf(ORPHAN_STATUS_LABEL, s.orphanStatus)} />
             <Item label="Phone" value={s.phone} />
             <Item label="Email" value={s.email} />
             <Item label="Home address" value={s.address} />
@@ -135,6 +160,10 @@ async function StudentView({
             <Item label="Name" value={s.guardianName} />
             <Item label="Relationship" value={s.guardianRelationship} />
             <Item label="Phone" value={s.guardianPhone} />
+          </Group>
+          <Group title="Education">
+            <Item label="Education level" value={labelOf(EDUCATION_LEVEL_LABEL, s.educationLevel)} />
+            <Item label="Previous school" value={s.previousSchool} />
           </Group>
           <Group title="Admission">
             <Item label="Branch" value={`${branch.name} (${branch.code})`} />
@@ -171,12 +200,17 @@ async function StudentView({
           <div className="border-t border-slate-100 p-5 sm:p-6">
             <StudentForm
               mode="edit"
+              hasPhoto={!!detail.photoVersion}
               action={updateStudentAction.bind(null, s.id)}
               values={{
-                firstName: s.firstName,
-                middleName: s.middleName,
-                lastName: s.lastName,
+                studentNumber: s.studentNumber,
+                fullName: s.fullName,
                 dateOfBirth: s.dateOfBirth,
+                placeOfBirth: s.placeOfBirth,
+                bloodType: s.bloodType,
+                educationLevel: s.educationLevel,
+                orphanStatus: s.orphanStatus,
+                previousSchool: s.previousSchool,
                 gender: s.gender,
                 phone: s.phone,
                 email: s.email,

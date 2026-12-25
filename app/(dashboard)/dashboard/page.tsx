@@ -324,6 +324,7 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "branch.suspended": { label: "Branch suspended", icon: Building2, tone: "amber" },
   "branch.reactivated": { label: "Branch reactivated", icon: Building2, tone: "emerald" },
   "branch.archived": { label: "Branch archived", icon: Building2, tone: "slate" },
+  "branch.deleted": { label: "Branch deleted", icon: Building2, tone: "slate" },
   "branch.change_requested": { label: "Branch change requested", icon: FilePenLine, tone: "violet" },
   "branch.change_approved": { label: "Branch change approved", icon: FilePenLine, tone: "emerald" },
   "branch.change_rejected": { label: "Branch change rejected", icon: FilePenLine, tone: "slate" },

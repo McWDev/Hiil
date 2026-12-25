@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, ArrowRight, Building2, CircleCheck, FilePenLine, GraduationCap, Info, Pencil, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, CircleCheck, FilePenLine, GraduationCap, Info, Pencil, Trash2, UsersRound } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
-import { can, type Access } from "@/src/modules/identity/rbac/policy";
+import { can, canEverywhere, type Access } from "@/src/modules/identity/rbac/policy";
 import { getBranchDetail } from "@/src/modules/branches/queries";
 import { TRANSITIONS } from "@/src/modules/branches/lifecycle";
 import {
@@ -16,7 +16,18 @@ import {
   type ChangeRequestView,
 } from "@/src/modules/branches/change-requests";
 import type { BranchStatus } from "@/src/shared/db/schema";
-import { cancelChangeAction, decideChangeAction, requestChangeAction, transitionBranchAction, updateBranchAction } from "../actions";
+import {
+  cancelChangeAction,
+  decideChangeAction,
+  deleteBranchAction,
+  requestChangeAction,
+  transitionBranchAction,
+  updateBranchAction,
+} from "../actions";
+import { branchUsage } from "@/src/modules/branches/commands";
+import { db } from "@/src/shared/db/client";
+import { ActionForm } from "@/src/shared/ui/action-form";
+import { inputClass, secondaryButton } from "@/src/shared/ui/form";
 import { CancelChangeForm } from "../_components/cancel-change-form";
 import { BranchForm } from "../_components/branch-form";
 import { BranchStatusBadge } from "../_components/branch-status-badge";
@@ -158,6 +169,8 @@ async function BranchView({
           </div>
         </details>
       )}
+
+      {canEverywhere(access, "branches.create") && <DeleteBranch id={b.id} code={b.code} name={b.name} />}
 
       <section aria-labelledby="history-heading" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <h2 id="history-heading" className="font-semibold text-slate-900">History</h2>
@@ -333,5 +346,41 @@ function Count({ icon: Icon, label, n }: { icon: typeof UsersRound; label: strin
       </span>
       <span className="font-medium text-slate-900 tabular-nums">{n}</span>
     </li>
+  );
+}
+
+/** Main Center only: a branch that was never used can be removed; otherwise it is archived. */
+async function DeleteBranch({ id, code, name }: { id: string; code: string; name: string }) {
+  const used = await branchUsage(db, id);
+  return (
+    <details className="rounded-2xl border border-slate-200 bg-white">
+      <summary className="flex cursor-pointer items-center gap-2 px-5 py-4 font-semibold text-slate-900 sm:px-6">
+        <Trash2 aria-hidden className="h-4 w-4 text-slate-500" /> Delete branch
+      </summary>
+      <div className="border-t border-slate-100 p-5 sm:p-6">
+        {used.length > 0 ? (
+          <p className="flex items-start gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700">
+            <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+            <span>
+              This branch has been used ({used.join(", ")}), so it cannot be deleted: its records must keep their branch.
+              If it is no longer needed, archive it instead.
+            </span>
+          </p>
+        ) : (
+          <>
+            <p className="mb-4 text-sm text-slate-600">
+              {name} (<span className="font-mono">{code}</span>) has never been used, so it can be removed for good. This cannot be undone.
+              The deletion is kept in the audit trail.
+            </p>
+            <ActionForm action={deleteBranchAction.bind(null, id, code)} submitLabel="Delete branch" labels={{ reason: "Reason" }} buttonClass={`${secondaryButton} px-3 py-2`}>
+              <div>
+                <label htmlFor="delete-reason" className="mb-1.5 block text-sm font-medium text-slate-800">Reason</label>
+                <textarea id="delete-reason" name="reason" rows={2} maxLength={1000} required className={inputClass} placeholder="e.g. Created by mistake" />
+              </div>
+            </ActionForm>
+          </>
+        )}
+      </div>
+    </details>
   );
 }

@@ -66,7 +66,7 @@ beforeAll(async () => {
 
   const students = [];
   for (const [n, status, br] of [["1", "ACTIVE", A], ["2", "ACTIVE", A], ["3", "WITHDRAWN", A], ["4", "ACTIVE", B]] as const) {
-    const s = await track(S.students, db.insert(S.students).values({ studentNumber: `${tag}-${n}`, branchId: br.id, firstName: "S", lastName: n, status }).returning());
+    const s = await track(S.students, db.insert(S.students).values({ studentNumber: `${tag}-${n}`, branchId: br.id, fullName: `S ${n}`, status }).returning());
     await track(S.studentEnrollments, db.insert(S.studentEnrollments).values({ studentId: s.id, branchId: br.id, classSectionId: sec[br.id]!.id, termId: term.id, startsOn: "2026-01-10" }).returning());
     students.push(s);
   }

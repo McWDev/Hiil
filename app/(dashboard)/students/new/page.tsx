@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowLeft, Info, UserPlus } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
-import { listRegistrationBranches } from "@/src/modules/students/queries";
+import { listRegistrationBranches, peekNextStudentNumber } from "@/src/modules/students/queries";
 import { registerStudentAction } from "../actions";
 import { StudentForm } from "../_components/student-form";
 
@@ -22,7 +22,7 @@ export default function NewStudentPage() {
           </span>
           <div>
             <h1 className="text-xl font-semibold text-slate-900">Register student</h1>
-            <p className="text-sm text-slate-600">The student number is assigned automatically and is unique across the institution.</p>
+            <p className="text-sm text-slate-600">The Student ID is filled in automatically and is unique across the institution.</p>
           </div>
         </div>
       </div>
@@ -37,7 +37,7 @@ export default function NewStudentPage() {
 
 async function Gate() {
   const access = await requirePermission("students.create");
-  const branches = await listRegistrationBranches(access);
+  const [branches, nextNumber] = await Promise.all([listRegistrationBranches(access), peekNextStudentNumber()]);
   if (branches.length === 0) {
     return (
       <p className="flex items-start gap-2 text-sm text-slate-700">
@@ -46,5 +46,12 @@ async function Gate() {
       </p>
     );
   }
-  return <StudentForm mode="new" action={registerStudentAction} branches={branches.map(({ id, code, name }) => ({ id, code, name }))} />;
+  return (
+    <StudentForm
+      mode="new"
+      action={registerStudentAction}
+      nextNumber={nextNumber}
+      branches={branches.map(({ id, code, name }) => ({ id, code, name }))}
+    />
+  );
 }

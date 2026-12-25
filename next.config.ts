@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false, // do not advertise the framework
   experimental: {
     authInterrupts: true, // enables forbidden() → app/forbidden.tsx (403)
+    // Student photos are up to 2 MB (checked again in the action); leave room for the other fields.
+    serverActions: { bodySizeLimit: "3mb" },
   },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders(isDev) }];

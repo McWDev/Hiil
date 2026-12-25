@@ -49,17 +49,22 @@ warns Super Admins if the database no longer matches the catalogue.
 
 **Branches** (`/branches`):
 
-- **Main Center creates a branch directly**: it is **Active** at once, with no
-  approval step.
-- Others who may create branches (Branch Admins) send a **request**, which waits
-  for Main Center: Pending → approve → Approved → activate → Active, or reject.
-  The requester can see and edit the request while it is pending.
+- **Only Main Center admins** (Super Admin, Main Center Admin) create branches. A new
+  branch is **Active** at once; there is no approval step. Branch Admins can't create branches.
+- A branch left over from the old approval flow (Pending or Approved) still shows
+  Approve/Reject or Activate on its page, so it can be finished.
 - Main Center suspends, reactivates and archives branches. A reason is required
-  to reject, suspend or archive, and every step is kept in the branch history.
-- Branch roles only work in **Active** and **Suspended** branches; pending,
+  to suspend or archive, and every step is kept in the branch history.
+- Branch roles only work in **Active** and **Suspended** branches. Pending,
   approved, rejected and archived branches grant nothing.
 - Codes are never reused, and a branch can only be archived once its users,
   active enrollments and staff have been moved out.
+- **Delete** (Main Center admins, with a reason) removes a branch that is no
+  longer needed, but only if it was **never used**: no students, classes,
+  enrollments, staff, assigned users, transfers, change requests, charges or
+  payments. A used branch can't be deleted, because its records must keep their
+  branch; archive it instead. The deletion stays in the audit trail with the
+  branch's code and name.
 
 ### Change requests (BR-07)
 
@@ -91,10 +96,21 @@ branches, depending on their role:
 
 **Students** (`/students`):
 
-- **Register** (Branch Admin, Academic Manager) only in an **active** branch. Each
-  student gets an institution-wide number such as `2026-00001`, from a database
-  sequence, so numbers are unique and never reused. Identity and guardian details are
-  required.
+- **Register** (Branch Admin, Academic Manager) only in an **active** branch.
+  - **Student ID** is typed in by staff. The form suggests the next one (this year's
+    highest `YYYY-NNNNN` plus one, such as `2026-00001`), which can be kept or replaced.
+    It must be unique across the institution, ignoring upper/lower case, and may use
+    letters, digits, `-` and `/`. It can be corrected later on the student's profile.
+  - **Required:** Student ID, full name (one field, at least two names), date of birth, gender,
+    and the guardian's name and phone.
+  - **Age** is calculated from the date of birth, both on the form and on the student page.
+  - **Optional:** place of birth, blood type, orphan status (not an orphan, father
+    deceased, mother deceased, both parents deceased, unknown), education level
+    (none, kindergarten, primary, intermediate, secondary, vocational, university),
+    institution (the previous school), contact details and address.
+  - **Photo:** JPEG, PNG or WebP, up to 2 MB. The type is checked from the file
+    itself. Photos are stored in the database and shown only to people who can see
+    the student. A photo can be replaced or removed when editing.
 - **Possible duplicates** (same name and date of birth anywhere in the
   institution) must be confirmed before registering. A branch is told that a
   match exists, but not who it is in another branch.

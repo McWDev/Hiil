@@ -22,13 +22,10 @@ export function BranchForm({
   action,
   values = {},
   mode,
-  direct = false,
 }: {
   action: (prev: BranchFormState, fd: FormData) => Promise<BranchFormState>;
   values?: BranchValues;
   mode: "new" | "edit" | "change";
-  /** New branch opens immediately (Main Center) instead of waiting for approval. */
-  direct?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {} as BranchFormState);
   const fe = state.fieldErrors ?? {};
@@ -107,7 +104,7 @@ export function BranchForm({
           ) : (
             <Save aria-hidden className="h-4 w-4" />
           )}
-          {pending ? "Saving…" : mode === "edit" ? "Save details" : mode === "change" ? "Send change request" : direct ? "Create branch" : "Send for approval"}
+          {pending ? "Saving…" : mode === "edit" ? "Save details" : mode === "change" ? "Send change request" : "Create branch"}
         </button>
       </div>
     </form>

@@ -43,7 +43,7 @@ const accessOf = (u: U) => loadAccess({ id: u.id, username: u.username, fullName
 async function student(branchId: string) {
   const [s] = await db
     .insert(students)
-    .values({ studentNumber: `ZZT-${uid()}`, branchId, firstName: "Zz", lastName: `T${uid()}` })
+    .values({ studentNumber: `ZZT-${uid()}`, branchId, fullName: `Zz T${uid()}` })
     .returning();
   ids.students.push(s!.id);
   return s!.id;

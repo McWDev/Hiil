@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ArrowLeft, Building2 } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
 import { canEverywhere } from "@/src/modules/identity/rbac/policy";
+import { forbidden } from "next/navigation";
 import { createBranchAction } from "../actions";
 import { BranchForm } from "../_components/branch-form";
 
@@ -36,15 +37,11 @@ export default function NewBranchPage() {
 
 async function Gate() {
   const access = await requirePermission("branches.create");
-  const direct = canEverywhere(access, "branches.approve");
+  if (!canEverywhere(access, "branches.create")) forbidden();
   return (
     <>
-      <p className="mb-5 text-sm text-slate-600">
-        {direct
-          ? "The branch is created as active and can start working straight away."
-          : "Main Center will review the request before the branch can operate."}
-      </p>
-      <BranchForm mode="new" direct={direct} action={createBranchAction} />
+      <p className="mb-5 text-sm text-slate-600">The branch is created as active and can start working straight away.</p>
+      <BranchForm mode="new" action={createBranchAction} />
     </>
   );
 }

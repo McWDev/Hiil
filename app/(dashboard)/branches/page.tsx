@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Building2, Plus, Search } from "lucide-react";
+import { Building2, CircleCheck, Plus, Search } from "lucide-react";
 import { requirePermission } from "@/src/modules/identity/rbac/access";
-import { can, canEverywhere } from "@/src/modules/identity/rbac/policy";
+import { canEverywhere } from "@/src/modules/identity/rbac/policy";
 import { countBranchesByStatus, listBranches } from "@/src/modules/branches/queries";
 import { BRANCH_STATUS_LABEL } from "@/src/modules/branches/lifecycle";
 import { branchStatuses, type BranchStatus } from "@/src/shared/db/schema";
@@ -38,7 +38,7 @@ export default function BranchesPage({ searchParams }: PageProps<"/branches">) {
 
 async function NewButton() {
   const access = await requirePermission("branches.view");
-  if (!can(access, "branches.create")) return null;
+  if (!canEverywhere(access, "branches.create")) return null;
   return (
     <Link href="/branches/new" className={primaryButton}>
       <Plus aria-hidden className="h-4 w-4" /> New branch
@@ -65,9 +65,16 @@ async function BranchList({ searchParams }: { searchParams: PageProps<"/branches
     const str = p.toString();
     return str ? `/branches?${str}` : "/branches";
   };
+  const deleted = typeof sp.deleted === "string" ? sp.deleted.slice(0, 40) : "";
 
   return (
     <>
+      {deleted && (
+        <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          Branch <span className="font-mono font-semibold">{deleted}</span> was deleted.
+        </p>
+      )}
       {approver && waiting > 0 && !status && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {counts.PENDING_APPROVAL ? `${counts.PENDING_APPROVAL} branch request${counts.PENDING_APPROVAL === 1 ? "" : "s"} waiting for your decision` : ""}
@@ -107,7 +114,7 @@ async function BranchList({ searchParams }: { searchParams: PageProps<"/branches
         {rows.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <p className="text-sm text-slate-600">{total === 0 ? "No branches yet." : "No branches match."}</p>
-            {total === 0 && can(access, "branches.create") && (
+            {total === 0 && canEverywhere(access, "branches.create") && (
               <Link href="/branches/new" className="mt-3 inline-block text-sm font-medium text-sky-800 underline">Create the first branch</Link>
             )}
           </div>

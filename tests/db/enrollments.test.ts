@@ -47,7 +47,7 @@ async function addClass(branchId: string, academicYearId: string, capacity = "")
 async function student(branchId: string, status: "ACTIVE" | "INACTIVE" = "ACTIVE") {
   const [s] = await db
     .insert(students)
-    .values({ studentNumber: `ZZT-${uid()}`, branchId, firstName: "Zz", lastName: `T${uid()}`, status })
+    .values({ studentNumber: `ZZT-${uid()}`, branchId, fullName: `Zz T${uid()}`, status })
     .returning();
   ids.students.push(s!.id);
   return s!.id;

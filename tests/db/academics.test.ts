@@ -195,7 +195,7 @@ describe("classes", () => {
     for (let i = 0; i < 2; i++) {
       const [s] = await db
         .insert(students)
-        .values({ studentNumber: `ZZT-${uid()}`, branchId: br.A, firstName: "E", lastName: `${i}` })
+        .values({ studentNumber: `ZZT-${uid()}`, branchId: br.A, fullName: `E ${i}` })
         .returning();
       ids.students.push(s!.id);
       await db.insert(studentEnrollments).values({ studentId: s!.id, branchId: br.A, classSectionId: c.classId, termId: t.termId, startsOn: `${base + 60}-09-01` });

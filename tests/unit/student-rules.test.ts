@@ -32,8 +32,7 @@ describe("student status rules (ST-04, ST-07)", () => {
 
 describe("student helpers", () => {
   it("formats the full name without empty parts", () => {
-    expect(studentName({ firstName: "Amina", middleName: null, lastName: "Hassan" })).toBe("Amina Hassan");
-    expect(studentName({ firstName: "Amina", middleName: "Ali", lastName: "Hassan" })).toBe("Amina Ali Hassan");
+    expect(studentName({ fullName: "Amina Ali Hassan" })).toBe("Amina Ali Hassan");
   });
 
   it("normalises names for duplicate matching", () => expect(matchKey("  Amina   ALI ")).toBe("amina ali"));

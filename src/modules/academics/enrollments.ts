@@ -116,7 +116,7 @@ export async function enrollStudents(
       const ok: typeof rows = [];
       for (const id of ids) {
         const s = rows.find((r) => r.id === id);
-        const name = s ? `${s.firstName} ${s.lastName}` : "Unknown student";
+        const name = s ? s.fullName : "Unknown student";
         if (!s || s.branchId !== cls.branchId) skipped.push({ studentId: id, name, reason: "not a student of this branch" });
         else if (s.status !== "ACTIVE") skipped.push({ studentId: id, name, reason: `student is ${s.status.toLowerCase()}` });
         else if (current.some((c) => c.studentId === id)) {
@@ -306,8 +306,7 @@ export type RosterRow = {
   enrollmentId: string;
   studentId: string;
   studentNumber: string;
-  firstName: string;
-  lastName: string;
+  fullName: string;
   startsOn: string;
   termName: string;
 };
@@ -353,8 +352,7 @@ export async function getClassDetail(access: Access, classId: string): Promise<C
         enrollmentId: studentEnrollments.id,
         studentId: students.id,
         studentNumber: students.studentNumber,
-        firstName: students.firstName,
-        lastName: students.lastName,
+        fullName: students.fullName,
         startsOn: studentEnrollments.startsOn,
         termName: terms.name,
       })
@@ -362,7 +360,7 @@ export async function getClassDetail(access: Access, classId: string): Promise<C
       .innerJoin(students, eq(students.id, studentEnrollments.studentId))
       .innerJoin(terms, eq(terms.id, studentEnrollments.termId))
       .where(and(eq(studentEnrollments.classSectionId, classId), eq(studentEnrollments.status, "ACTIVE")))
-      .orderBy(asc(students.lastName), asc(students.firstName)),
+      .orderBy(asc(sql`lower(${students.fullName})`)),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(studentEnrollments)
@@ -387,7 +385,7 @@ export async function getClassDetail(access: Access, classId: string): Promise<C
 export async function listEnrollableStudents(branchId: string, q = "", limit = 100) {
   const like = q.trim() ? `%${q.trim().slice(0, 100).replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   return db
-    .select({ id: students.id, studentNumber: students.studentNumber, firstName: students.firstName, lastName: students.lastName })
+    .select({ id: students.id, studentNumber: students.studentNumber, fullName: students.fullName })
     .from(students)
     .leftJoin(studentEnrollments, and(eq(studentEnrollments.studentId, students.id), eq(studentEnrollments.status, "ACTIVE")))
     .where(
@@ -396,11 +394,11 @@ export async function listEnrollableStudents(branchId: string, q = "", limit = 1
         eq(students.status, "ACTIVE"),
         isNull(studentEnrollments.id),
         like
-          ? or(ilike(students.studentNumber, like), ilike(sql`${students.firstName} || ' ' || ${students.lastName}`, like))
+          ? or(ilike(students.studentNumber, like), ilike(students.fullName, like))
           : undefined,
       ),
     )
-    .orderBy(asc(students.lastName), asc(students.firstName))
+    .orderBy(asc(sql`lower(${students.fullName})`))
     .limit(limit);
 }
 

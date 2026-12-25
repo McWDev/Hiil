@@ -78,6 +78,27 @@
       "when": 1798187484702,
       "tag": "0010_student_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798189314298,
+      "tag": "0011_student_profile_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798189324546,
+      "tag": "0012_student_full_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798190511043,
+      "tag": "0013_audit_branch_set_null",
+      "breakpoints": true
     }
   ]
 }

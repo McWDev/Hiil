@@ -16,8 +16,11 @@ import {
   timestamp,
   uuid,
   varchar,
+  customType,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 /**
  * Application users (docs/DATABASE_SCHEMA.md → app_users).
@@ -84,7 +87,8 @@ export const auditLogs = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     actorUserId: uuid("actor_user_id").references(() => appUsers.id),
-    branchId: uuid("branch_id").references((): AnyPgColumn => branches.id),
+    // A deleted (never used) branch leaves its audit entries in place, unlinked.
+    branchId: uuid("branch_id").references((): AnyPgColumn => branches.id, { onDelete: "set null" }),
     action: varchar("action", { length: 120 }).notNull(),
     entityType: varchar("entity_type", { length: 100 }).notNull(),
     entityId: uuid("entity_id"),
@@ -297,10 +301,15 @@ export const students = pgTable(
     branchId: uuid("branch_id")
       .notNull()
       .references(() => branches.id, { onDelete: "restrict" }),
-    firstName: varchar("first_name", { length: 100 }).notNull(),
-    middleName: varchar("middle_name", { length: 100 }),
-    lastName: varchar("last_name", { length: 100 }).notNull(),
+    /** One full name as written by the family (stored with single spaces). */
+    fullName: varchar("full_name", { length: 200 }).notNull(),
     dateOfBirth: date("date_of_birth"),
+    placeOfBirth: varchar("place_of_birth", { length: 120 }),
+    bloodType: varchar("blood_type", { length: 8 }),
+    educationLevel: varchar("education_level", { length: 30 }),
+    orphanStatus: varchar("orphan_status", { length: 30 }),
+    /** "Institution": the school the student attended before joining. */
+    previousSchool: varchar("previous_school", { length: 200 }),
     gender: varchar("gender", { length: 30 }),
     phone: varchar("phone", { length: 40 }),
     email: varchar("email", { length: 255 }),
@@ -316,11 +325,29 @@ export const students = pgTable(
   },
   (t) => [
     index("students_branch_status_idx").on(t.branchId, t.status),
-    index("students_name_idx").on(sql`lower(${t.lastName})`, sql`lower(${t.firstName})`),
+    index("students_full_name_idx").on(sql`lower(${t.fullName})`),
     check(
       "students_status_check",
       sql`${t.status} IN ('ACTIVE','INACTIVE','GRADUATED','WITHDRAWN','TRANSFERRED')`,
     ),
+  ],
+);
+
+/** Student photo (one per student), kept apart so lists never load the bytes. */
+export const studentPhotos = pgTable(
+  "student_photos",
+  {
+    studentId: uuid("student_id")
+      .primaryKey()
+      .references(() => students.id, { onDelete: "cascade" }),
+    contentType: varchar("content_type", { length: 40 }).notNull(),
+    data: bytea("data").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("student_photos_type_check", sql`${t.contentType} IN ('image/jpeg','image/png','image/webp')`),
+    check("student_photos_size_check", sql`${t.sizeBytes} > 0 AND ${t.sizeBytes} <= 2097152`),
   ],
 );
 
