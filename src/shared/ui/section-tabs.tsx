@@ -30,8 +30,11 @@ function Tabs({ tabs, label, active }: { tabs: readonly Tab[]; label: string; ac
 /** Tabs for a section of the app; reads the URL, so render it inside <Suspense>. */
 export function SectionTabs({ tabs, label }: { tabs: readonly Tab[]; label: string }) {
   const pathname = usePathname();
+  // The most specific matching tab wins (so "/exams/grading" beats "/exams").
   const active =
-    tabs.find((t) => (t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(`${t.href}/`)))?.href ?? null;
+    tabs
+      .filter((t) => (t.exact ? pathname === t.href : pathname === t.href || pathname.startsWith(`${t.href}/`)))
+      .sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
   return <Tabs tabs={tabs} label={label} active={active} />;
 }
 

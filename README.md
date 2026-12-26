@@ -206,6 +206,32 @@ branches, depending on their role:
 - A student's page shows their attendance for each academic year and their recent
   days not present.
 
+## Examinations
+
+- **Exams** (`/exams`): the branch's Exam Officer (or Main Center) creates an exam,
+  e.g. *Midterm*, for a term. It can have optional dates and a **weight**: its share of
+  the term result.
+- **Papers**: one per class and course. Pick a class, tick its courses (set on the
+  class page under Academics), and give the maximum marks and an optional sitting date.
+- **Workflow**: *Setting up* → **Open marking** → *Marking* → **Publish results** → *Published*.
+  - **Marks**: teachers and the Exam Officer type marks for each student, or tick
+    *Absent*. Marks above the maximum are refused. **Save draft** keeps the work;
+    **Submit marks** needs every student and locks the paper.
+  - **Review**: the Exam Officer can **return** a submitted paper to draft, with a reason.
+  - **Publish**: needs every paper submitted. Published results are read-only, and the
+    grading scale used is saved with the exam.
+  - **Corrections**: **Reopen results** (reason required) puts the exam back into marking.
+    Changes to existing marks are recorded in the log (student, old and new mark).
+- Before publication, only people who run exams see marks and the *provisional*
+  results. Branch Admins and Academic Managers see results once published.
+- **Result sheet** (per class, printable): marks per course, total, average, grade and
+  rank. Absent counts as 0, and equal averages share a rank.
+- **Grading scale** (`/exams/grading`): Main Center sets the grades. Each grade starts
+  at a percentage and one must start at 0%. The default is A 90, B 80, C 70, D 60,
+  E 50 and F below 50.
+- A student's page shows their **published results** by term. The term result is
+  weighted by each exam's weight.
+
 ## Checks and tests
 
 ```bash

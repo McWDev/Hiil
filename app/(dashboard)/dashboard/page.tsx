@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowRightLeft,
   CalendarCheck,
+  ClipboardList,
   FilePenLine,
   Inbox,
   Building2,
@@ -340,6 +341,13 @@ const ACTIVITY_LABELS: Record<string, { label: string; icon: LucideIcon; tone: k
   "attendance.saved": { label: "Attendance draft saved", icon: CalendarCheck, tone: "slate" },
   "attendance.submitted": { label: "Attendance submitted", icon: CalendarCheck, tone: "emerald" },
   "attendance.corrected": { label: "Attendance corrected", icon: CalendarCheck, tone: "amber" },
+  "exam.created": { label: "Exam created", icon: ClipboardList, tone: "slate" },
+  "exam.marking_opened": { label: "Exam marking opened", icon: ClipboardList, tone: "sky" },
+  "exam.paper_submitted": { label: "Exam marks submitted", icon: ClipboardList, tone: "emerald" },
+  "exam.paper_returned": { label: "Exam paper returned", icon: ClipboardList, tone: "amber" },
+  "exam.published": { label: "Exam results published", icon: ClipboardList, tone: "emerald" },
+  "exam.reopened": { label: "Exam results reopened", icon: ClipboardList, tone: "amber" },
+  "grading.updated": { label: "Grading scale changed", icon: ClipboardList, tone: "violet" },
 };
 
 function timeAgo(ageSeconds: number): string {

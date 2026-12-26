@@ -111,6 +111,8 @@ export const ROLES: readonly RoleDefinition[] = [
       "transfers.approve",
       "transfers.reject",
       "attendance.report",
+      "exams.manage", // the grading scale is central; Main Center can also run any branch's exams
+      "exams.results.publish",
       "hrm.payroll.approve",
       "users.manage",
       "roles.assign",

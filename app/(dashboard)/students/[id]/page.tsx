@@ -25,6 +25,7 @@ import { StudentStatusBadge } from "../_components/student-status-badge";
 import { StudentClass } from "../_components/student-class";
 import { StudentTransfer } from "../_components/student-transfer";
 import { StudentAttendance } from "../_components/student-attendance";
+import { StudentResults } from "../_components/student-results";
 
 export const metadata: Metadata = { title: "Student · HAMS" };
 
@@ -177,6 +178,8 @@ async function StudentView({
       <StudentClass access={access} studentId={s.id} studentStatus={s.status} branch={branch} />
 
       <StudentAttendance access={access} studentId={s.id} branchId={branch.id} />
+
+      <StudentResults access={access} studentId={s.id} branchId={branch.id} />
 
       <StudentTransfer access={access} studentId={s.id} studentStatus={s.status} branch={branch} />
 

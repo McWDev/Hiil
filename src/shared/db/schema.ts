@@ -582,6 +582,115 @@ export const attendanceRecords = pgTable(
   ],
 );
 
+/**
+ * Examinations (FUNCTIONAL_REQUIREMENTS §6, WORKFLOWS §5).
+ * An exam (e.g. "Midterm") belongs to one branch and one term. It has papers: one per
+ * class and course, with maximum marks and a sitting date. Marks are saved as a draft
+ * and submitted per paper; the exam is then published, which freezes the grading scale
+ * used. Published results change only after a reopen (reason required, audited).
+ */
+export const examStatuses = ["SETUP", "MARKING", "PUBLISHED"] as const;
+export type ExamStatus = (typeof examStatuses)[number];
+export const examPaperStatuses = ["DRAFT", "SUBMITTED"] as const;
+export type ExamPaperStatus = (typeof examPaperStatuses)[number];
+
+/** One row of the institution's grading scale: the grade for averages from minPercent up. */
+export type GradeBand = { grade: string; minPercent: number; remark: string | null; isPass: boolean };
+
+export const gradeBands = pgTable(
+  "grade_bands",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    grade: varchar("grade", { length: 5 }).notNull().unique(),
+    minPercent: numeric("min_percent", { precision: 5, scale: 2, mode: "number" }).notNull().unique(),
+    remark: varchar("remark", { length: 60 }),
+    isPass: boolean("is_pass").notNull().default(true),
+  },
+  (t) => [check("grade_bands_min_check", sql`${t.minPercent} >= 0 AND ${t.minPercent} <= 100`)],
+);
+
+export const exams = pgTable(
+  "exams",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    name: varchar("name", { length: 120 }).notNull(),
+    /** Share of the term result, in percent (optional). */
+    weight: integer("weight"),
+    startsOn: date("starts_on"),
+    endsOn: date("ends_on"),
+    status: varchar("status", { length: 20, enum: examStatuses }).notNull().default("SETUP"),
+    /** The grading scale in force when the results were published. */
+    gradeScale: jsonb("grade_scale").$type<GradeBand[]>(),
+    createdBy: uuid("created_by").references(() => appUsers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    publishedBy: uuid("published_by").references(() => appUsers.id, { onDelete: "set null" }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("exams_status_check", sql`${t.status} IN ('SETUP','MARKING','PUBLISHED')`),
+    check("exams_weight_check", sql`${t.weight} IS NULL OR (${t.weight} >= 1 AND ${t.weight} <= 100)`),
+    check("exams_dates_check", sql`${t.startsOn} IS NULL OR ${t.endsOn} IS NULL OR ${t.endsOn} >= ${t.startsOn}`),
+    uniqueIndex("uq_exams_branch_term_name").on(t.branchId, t.termId, t.name),
+    index("idx_exams_term").on(t.termId),
+  ],
+);
+
+export const examPapers = pgTable(
+  "exam_papers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    examId: uuid("exam_id")
+      .notNull()
+      .references(() => exams.id, { onDelete: "cascade" }),
+    classSectionId: uuid("class_section_id")
+      .notNull()
+      .references(() => classSections.id),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id),
+    maxMarks: numeric("max_marks", { precision: 6, scale: 2, mode: "number" }).notNull(),
+    sitsOn: date("sits_on"),
+    status: varchar("status", { length: 20, enum: examPaperStatuses }).notNull().default("DRAFT"),
+    submittedBy: uuid("submitted_by").references(() => appUsers.id, { onDelete: "set null" }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("exam_papers_status_check", sql`${t.status} IN ('DRAFT','SUBMITTED')`),
+    check("exam_papers_max_check", sql`${t.maxMarks} > 0 AND ${t.maxMarks} <= 1000`),
+    uniqueIndex("uq_exam_papers_exam_class_course").on(t.examId, t.classSectionId, t.courseId),
+    index("idx_exam_papers_class").on(t.classSectionId),
+  ],
+);
+
+export const examMarks = pgTable(
+  "exam_marks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    paperId: uuid("paper_id")
+      .notNull()
+      .references(() => examPapers.id, { onDelete: "restrict" }),
+    studentId: uuid("student_id")
+      .notNull()
+      .references(() => students.id),
+    /** null when the student was absent. */
+    marks: numeric("marks", { precision: 6, scale: 2, mode: "number" }),
+    absent: boolean("absent").notNull().default(false),
+    updatedBy: uuid("updated_by").references(() => appUsers.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("exam_marks_value_check", sql`(${t.absent} AND ${t.marks} IS NULL) OR (NOT ${t.absent} AND ${t.marks} IS NOT NULL AND ${t.marks} >= 0)`),
+    uniqueIndex("uq_exam_marks_paper_student").on(t.paperId, t.studentId),
+    index("idx_exam_marks_student").on(t.studentId),
+  ],
+);
+
 export const feeCategories = pgTable("fee_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: varchar("code", { length: 40 }).notNull().unique(),
