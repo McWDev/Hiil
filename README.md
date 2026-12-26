@@ -232,6 +232,33 @@ branches, depending on their role:
 - A student's page shows their **published results** by term. The term result is
   weighted by each exam's weight.
 
+## Finance
+
+- **Fee categories** (`/finance/categories`): Main Center keeps one list for every branch,
+  e.g. Tuition, Registration, Exam fee. A category no longer used can be switched off.
+- **Fee plans** (`/finance/plans`): the branch's Finance Manager (or Main Center) makes a
+  plan for a term: its fees, amounts and due dates. **Charge students** gives every active
+  student placed in the ticked classes one charge per fee. Running it again only charges
+  students who joined later. Fees that have been charged can't be edited or removed.
+- **Student statement** (`/finance/students/…`, also linked from the student's page):
+  charges, payments and the balance.
+  - **One-off charge**: a single charge outside a plan, e.g. a lost book.
+  - **Discount**: lowers a charge (reason required). It can't take a charge below what was paid.
+  - **Waiver**: a request to write off part of a charge. **Someone other than the person who
+    asked** must approve it (Branch Admin or Main Center, under `/finance/waivers`).
+  - **Cancel**: only for a charge with no payments, with a reason. It stays on record.
+- **Payments**: Cashiers and Finance Managers take a payment on the statement. Choose the
+  method (a reference is needed for anything but cash) and the date (not in the future).
+  The amount goes to the oldest due charges first, or can be split by hand. You can't take
+  more than is owed, and submitting twice records the payment once.
+- **Receipts**: numbered per branch and year, e.g. `HA02-2026-000017`, and printable.
+- **Reversal / refund**: Finance Managers (not Cashiers) can mark a payment *reversed*
+  (recorded by mistake) or *refunded* (money given back), with a reason. The payment stays
+  on record, its receipt shows VOID, and the charges it paid are due again.
+- **Payments list** (`/finance/payments`): payments by date range and branch, with the total.
+- Every change is recorded in the audit log, and the dashboard's outstanding total counts
+  discounts, waivers and payments.
+
 ## Checks and tests
 
 ```bash

@@ -26,6 +26,7 @@ import { StudentClass } from "../_components/student-class";
 import { StudentTransfer } from "../_components/student-transfer";
 import { StudentAttendance } from "../_components/student-attendance";
 import { StudentResults } from "../_components/student-results";
+import { StudentFees } from "../_components/student-fees";
 
 export const metadata: Metadata = { title: "Student · HAMS" };
 
@@ -179,6 +180,7 @@ async function StudentView({
 
       <StudentAttendance access={access} studentId={s.id} branchId={branch.id} />
 
+      <StudentFees access={access} studentId={s.id} branchId={branch.id} />
       <StudentResults access={access} studentId={s.id} branchId={branch.id} />
 
       <StudentTransfer access={access} studentId={s.id} studentStatus={s.status} branch={branch} />

@@ -122,17 +122,17 @@ async function sumFinance(scope: KpiScope, currency: string) {
         ),
       ),
 
-    // Outstanding = open/partial charges minus what POSTED payments have allocated to them.
+    // Outstanding = open/partial charges (net of discounts and approved waivers) minus what POSTED payments allocated.
     db
       .select({
         // Explicit aliases: Drizzle renders bare column names in select lists, which
         // would be ambiguous ("amount") inside this correlated subquery.
-        total: sql<string>`coalesce(sum("student_charges"."amount" - coalesce((
+        total: sql<string>`coalesce(sum(greatest(0, "student_charges"."amount" - "student_charges"."discount" - "student_charges"."waived" - coalesce((
           select sum(pa."amount")
           from "payment_allocations" pa
           join "payments" p on p."id" = pa."payment_id"
           where pa."charge_id" = "student_charges"."id" and p."status" = 'POSTED'
-        ), 0)), 0)::text`,
+        ), 0))), 0)::text`,
       })
       .from(studentCharges)
       .where(

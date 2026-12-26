@@ -127,6 +127,13 @@
       "when": 1798266461895,
       "tag": "0017_examinations",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798267865796,
+      "tag": "0018_finance",
+      "breakpoints": true
     }
   ]
 }

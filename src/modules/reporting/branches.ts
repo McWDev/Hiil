@@ -128,12 +128,12 @@ export async function getBranchBreakdown(access: Access, only: string | null = n
           .select({
             branchId: studentCharges.branchId,
             // Explicit aliases: see reporting/overview.ts (ambiguous "amount" otherwise).
-            total: sql<string>`coalesce(sum("student_charges"."amount" - coalesce((
+            total: sql<string>`coalesce(sum(greatest(0, "student_charges"."amount" - "student_charges"."discount" - "student_charges"."waived" - coalesce((
               select sum(pa."amount")
               from "payment_allocations" pa
               join "payments" p on p."id" = pa."payment_id"
               where pa."charge_id" = "student_charges"."id" and p."status" = 'POSTED'
-            ), 0)), 0)::text`,
+            ), 0))), 0)::text`,
           })
           .from(studentCharges)
           .where(

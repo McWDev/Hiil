@@ -64,7 +64,7 @@ export const MODULES: AppModule[] = [
   { key: "academics", label: "Academics", description: "Years, terms, courses and classes", href: "/academics", icon: BookOpen, tone: "violet", phase: 4, available: true, permissions: ["academics.view"] },
   { key: "attendance", label: "Attendance", description: "Daily registers and summaries", href: "/attendance", icon: CalendarCheck, tone: "teal", phase: 5, available: true, permissions: ["attendance.record", "attendance.report"] },
   { key: "exams", label: "Examinations", description: "Marks, grading and results", href: "/exams", icon: ClipboardList, tone: "cyan", phase: 5, available: true, permissions: ["exams.view", "exams.manage", "exams.marks.enter", "exams.results.publish"] },
-  { key: "finance", label: "Finance", description: "Fees, payments and receipts", href: "/finance", icon: Wallet, tone: "emerald", phase: 6, available: false, permissions: ["finance.view"] },
+  { key: "finance", label: "Finance", description: "Fees, payments and receipts", href: "/finance", icon: Wallet, tone: "emerald", phase: 6, available: true, permissions: ["finance.view", "finance.charges.manage", "finance.payments.record", "finance.payments.reverse", "finance.waivers.approve"] },
   { key: "hrm", label: "HR & Payroll", description: "Staff, leave and payroll", href: "/hrm", icon: UsersRound, tone: "amber", phase: 7, available: false, permissions: ["hrm.staff.view"] },
   { key: "transfers", label: "Transfers", description: "Move students between branches", href: "/students/transfers", icon: ArrowLeftRight, tone: "blue", phase: 8, available: true, permissions: ["transfers.view", "students.transfer.request"] },
   { key: "reports", label: "Reports", description: "Dashboards and exports", href: "/reports", icon: ChartColumn, tone: "slate", phase: 9, available: false, permissions: ["reports.view"] },
@@ -82,11 +82,11 @@ export const SETTINGS: AppModule = {
   permissions: ["users.view", "roles.assign", "settings.manage"],
 };
 
-/** Roadmap phases 0–10 (11 total). Phases 0–5 done; phase 6 (finance) is next. */
+/** Roadmap phases 0–10 (11 total). Phases 0–5 done; phase 6 (finance) is in progress. */
 export const ROADMAP = {
   completedPhases: 6,
   totalPhases: 11,
   currentPhase: 6,
   currentLabel: "Finance",
-  currentDetail: "Students, academics, attendance and examinations are complete. Next: fees, payments and receipts.",
+  currentDetail: "Fees, payments, receipts and waivers are live. Next: expenses and finance reports.",
 };

@@ -691,6 +691,12 @@ export const examMarks = pgTable(
   ],
 );
 
+/**
+ * Finance (FUNCTIONAL_REQUIREMENTS §7, WORKFLOWS §6). Amounts are numeric(14,2) in the
+ * institution currency. A charge's net due is amount − discount − waived (approved
+ * waivers); its balance is net due minus allocations of POSTED payments. Payments are
+ * never deleted: a reversal or refund changes the status and keeps the record.
+ */
 export const feeCategories = pgTable("fee_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: varchar("code", { length: 40 }).notNull().unique(),
@@ -698,7 +704,45 @@ export const feeCategories = pgTable("fee_categories", {
   isActive: boolean("is_active").notNull().default(true),
 });
 
+/** A branch's fees for one term: a list of categories with amounts and due dates. */
+export const feePlans = pgTable(
+  "fee_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    name: varchar("name", { length: 120 }).notNull(),
+    createdBy: uuid("created_by").references(() => appUsers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("uq_fee_plans_branch_term_name").on(t.branchId, t.termId, t.name)],
+);
+
+export const feePlanItems = pgTable(
+  "fee_plan_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => feePlans.id, { onDelete: "cascade" }),
+    feeCategoryId: uuid("fee_category_id")
+      .notNull()
+      .references(() => feeCategories.id),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    dueDate: date("due_date"),
+  },
+  (t) => [
+    uniqueIndex("uq_fee_plan_items_plan_category").on(t.planId, t.feeCategoryId),
+    check("fee_plan_items_amount_check", sql`${t.amount} > 0`),
+  ],
+);
+
 export const chargeStatuses = ["OPEN", "PARTIAL", "PAID", "WAIVED", "CANCELLED"] as const;
+export type ChargeStatus = (typeof chargeStatuses)[number];
 
 export const studentCharges = pgTable(
   "student_charges",
@@ -718,10 +762,26 @@ export const studentCharges = pgTable(
     dueDate: date("due_date"),
     status: varchar("status", { length: 20, enum: chargeStatuses }).notNull().default("OPEN"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** What the charge is for, e.g. "Tuition · Term 1". */
+    description: varchar("description", { length: 200 }),
+    termId: uuid("term_id").references(() => terms.id),
+    /** Set when generated from a fee plan: one charge per student per plan item. */
+    feePlanItemId: uuid("fee_plan_item_id").references(() => feePlanItems.id, { onDelete: "restrict" }),
+    discount: numeric("discount", { precision: 14, scale: 2 }).notNull().default("0"),
+    discountReason: varchar("discount_reason", { length: 300 }),
+    /** Sum of approved waivers. */
+    waived: numeric("waived", { precision: 14, scale: 2 }).notNull().default("0"),
+    createdBy: uuid("created_by").references(() => appUsers.id, { onDelete: "set null" }),
+    cancelledBy: uuid("cancelled_by").references(() => appUsers.id, { onDelete: "set null" }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: varchar("cancel_reason", { length: 300 }),
   },
   (t) => [
     index("idx_charges_branch_status").on(t.branchId, t.status),
+    index("idx_charges_student").on(t.studentId),
+    uniqueIndex("uq_charges_student_plan_item").on(t.studentId, t.feePlanItemId),
     check("student_charges_amount_check", sql`${t.amount} >= 0`),
+    check("student_charges_reductions_check", sql`${t.discount} >= 0 AND ${t.waived} >= 0 AND ${t.discount} + ${t.waived} <= ${t.amount}`),
     check(
       "student_charges_status_check",
       sql`${t.status} IN ('OPEN','PARTIAL','PAID','WAIVED','CANCELLED')`,
@@ -730,6 +790,7 @@ export const studentCharges = pgTable(
 );
 
 export const paymentStatuses = ["PENDING", "POSTED", "REVERSED", "REFUNDED"] as const;
+export type PaymentStatus = (typeof paymentStatuses)[number];
 
 export const payments = pgTable(
   "payments",
@@ -751,9 +812,17 @@ export const payments = pgTable(
       .notNull()
       .references(() => appUsers.id),
     status: varchar("status", { length: 20, enum: paymentStatuses }).notNull().default("POSTED"),
+    /** Sent with the form so a double submit records the payment once. */
+    idempotencyKey: uuid("idempotency_key").unique(),
+    note: varchar("note", { length: 300 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    reversedBy: uuid("reversed_by").references(() => appUsers.id, { onDelete: "set null" }),
+    reversedAt: timestamp("reversed_at", { withTimezone: true }),
+    reversalReason: varchar("reversal_reason", { length: 300 }),
   },
   (t) => [
     index("idx_payments_branch_date").on(t.branchId, t.receivedAt),
+    index("idx_payments_student").on(t.studentId),
     check("payments_amount_check", sql`${t.amount} > 0`),
     check("payments_status_check", sql`${t.status} IN ('PENDING','POSTED','REVERSED','REFUNDED')`),
   ],
@@ -774,6 +843,51 @@ export const paymentAllocations = pgTable(
     primaryKey({ columns: [t.paymentId, t.chargeId] }),
     check("payment_allocations_amount_check", sql`${t.amount} > 0`),
   ],
+);
+
+export const waiverStatuses = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
+export type WaiverStatus = (typeof waiverStatuses)[number];
+
+/** A request to waive part of a charge. A second person approves it (finance.waivers.approve). */
+export const chargeWaivers = pgTable(
+  "charge_waivers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chargeId: uuid("charge_id")
+      .notNull()
+      .references(() => studentCharges.id, { onDelete: "restrict" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    reason: varchar("reason", { length: 500 }).notNull(),
+    status: varchar("status", { length: 20, enum: waiverStatuses }).notNull().default("PENDING"),
+    requestedBy: uuid("requested_by").references(() => appUsers.id, { onDelete: "set null" }),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedBy: uuid("decided_by").references(() => appUsers.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: varchar("decision_note", { length: 500 }),
+  },
+  (t) => [
+    check("charge_waivers_amount_check", sql`${t.amount} > 0`),
+    check("charge_waivers_status_check", sql`${t.status} IN ('PENDING','APPROVED','REJECTED','CANCELLED')`),
+    index("idx_charge_waivers_branch_status").on(t.branchId, t.status),
+    // At most one open request per charge.
+    uniqueIndex("uq_charge_waivers_pending").on(t.chargeId).where(sql`${t.status} = 'PENDING'`),
+  ],
+);
+
+/** Next receipt number per branch and calendar year (incremented in the payment transaction). */
+export const receiptCounters = pgTable(
+  "receipt_counters",
+  {
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    year: integer("year").notNull(),
+    last: integer("last").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.branchId, t.year] })],
 );
 
 export const employmentStatuses = ["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"] as const;

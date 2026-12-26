@@ -48,6 +48,7 @@ export const PERMISSIONS = {
   "finance.charges.manage": "Manage fee categories and charges",
   "finance.payments.record": "Record payments and issue receipts",
   "finance.payments.reverse": "Reverse payments",
+  "finance.waivers.approve": "Approve fee waivers",
   "finance.expenses.manage": "Manage expenses",
   // HRM
   "hrm.staff.view": "View staff records",
@@ -113,6 +114,8 @@ export const ROLES: readonly RoleDefinition[] = [
       "attendance.report",
       "exams.manage", // the grading scale is central; Main Center can also run any branch's exams
       "exams.results.publish",
+      "finance.charges.manage", // fee categories are central; Main Center can also help any branch
+      "finance.waivers.approve",
       "hrm.payroll.approve",
       "users.manage",
       "roles.assign",
@@ -145,6 +148,7 @@ export const ROLES: readonly RoleDefinition[] = [
       "attendance.report",
       "exams.view",
       "finance.view",
+      "finance.waivers.approve",
       "hrm.staff.view",
       "users.view",
       "users.manage",
